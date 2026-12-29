@@ -130,7 +130,7 @@ class EventConsumersTest {
     @DisplayName("something that is down never sets a message aside")
     void outages() {
         for (Throwable down : List.of(new MongoTimeoutException("no server"), new MongoSocketException("reset", new ServerAddress("h")),
-                new DependencyUnavailableException("The registry", null), new HttpClientException("refused"),
+                new DependencyUnavailableException("The registry", new IllegalStateException("down")), new HttpClientException("refused"),
                 new IllegalStateException("wrapped", new MongoTimeoutException("no server")), new TimeoutException("5s"))) {
             Message message = message(500);
 

@@ -22,7 +22,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -186,10 +185,10 @@ class GlobalExceptionHandlerTest {
         assertEquals("from-header", seen.get());
 
         watching.handle(HttpRequest.GET("/"), new Refused("ERR-X"));
-        assertDoesNotThrow(() -> UUID.fromString(seen.get()));
+        assertTrue(seen.get().startsWith("UNTRACED-"), seen::get);
 
         watching.handle(HttpRequest.GET("/").setAttribute("traceId", " "), new Refused("ERR-X"));
-        assertDoesNotThrow(() -> UUID.fromString(seen.get()));
+        assertTrue(seen.get().startsWith("UNTRACED-"), seen::get);
     }
 
     @Test

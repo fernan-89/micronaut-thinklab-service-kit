@@ -1,5 +1,5 @@
 plugins {
-    id 'io.micronaut.library' version '4.4.2'
+    id 'io.micronaut.library' version '4.6.2'
     id 'maven-publish'
     id 'java-test-fixtures'
     id 'jacoco'
@@ -29,7 +29,7 @@ dependencies {
     api                 'io.micronaut:micronaut-management'
     api                 'io.micronaut:micronaut-http-client'
     api                 'io.projectreactor:reactor-core'
-    api                 'com.nimbusds:nimbus-jose-jwt:10.0.2'
+    api                 'com.nimbusds:nimbus-jose-jwt:10.7'
     // The counter of events set aside (ADR-009). Every service already has it through micronaut-micrometer.
     api                 'io.micrometer:micrometer-core'
     compileOnly         'io.micronaut.mongodb:micronaut-mongo-reactive'
@@ -68,7 +68,7 @@ dependencies {
     testRuntimeOnly     'org.junit.platform:junit-platform-launcher'
 
     // What the tests of a service use (ADR-014).
-    testFixturesApi     platform('io.micronaut.platform:micronaut-platform:4.4.2')
+    testFixturesApi     platform('io.micronaut.platform:micronaut-platform:4.10.28')
     testFixturesApi     platform('org.testcontainers:testcontainers-bom:2.0.5')
     testFixturesApi     'org.junit.jupiter:junit-jupiter-api'
     testFixturesApi     'org.testcontainers:testcontainers-mongodb'
@@ -88,8 +88,8 @@ testing {
             dependencies {
                 implementation project()
                 implementation testFixtures(project())
-                implementation platform('io.micronaut.platform:micronaut-platform:4.4.2')
-                annotationProcessor platform('io.micronaut.platform:micronaut-platform:4.4.2')
+                implementation platform('io.micronaut.platform:micronaut-platform:4.10.28')
+                annotationProcessor platform('io.micronaut.platform:micronaut-platform:4.10.28')
                 implementation platform('org.testcontainers:testcontainers-bom:2.0.5')
                 implementation 'org.testcontainers:testcontainers-junit-jupiter'
                 implementation 'org.testcontainers:testcontainers-mongodb'
@@ -135,7 +135,7 @@ tasks.named('test') {
 }
 
 micronaut {
-    version "4.4.2"
+    version "4.10.28"
     testRuntime("junit5")
     processing {
         incremental(true)

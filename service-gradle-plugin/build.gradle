@@ -18,8 +18,8 @@ repositories {
 }
 
 dependencies {
-    implementation 'io.micronaut.application:io.micronaut.application.gradle.plugin:4.4.2'
-    implementation 'io.micronaut.aot:io.micronaut.aot.gradle.plugin:4.4.2'
+    implementation 'io.micronaut.application:io.micronaut.application.gradle.plugin:4.6.2'
+    implementation 'io.micronaut.aot:io.micronaut.aot.gradle.plugin:4.6.2'
 
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'

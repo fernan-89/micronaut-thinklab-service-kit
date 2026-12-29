@@ -103,7 +103,7 @@ graalvmNative {
 }
 
 micronaut {
-    version '4.4.2'
+    version '4.10.28'
     runtime 'netty'
     testRuntime 'junit5'
 

@@ -4,6 +4,7 @@ import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
+import com.thinklab.kit.domain.DependencyUnavailableException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -358,7 +359,7 @@ class KeyManagementTest {
         now[0] = TestKeys.NOW.plusSeconds(571 + 580);
         assertEquals("tok-2", provider.token());
         now[0] = TestKeys.NOW.plusSeconds(571 + 600);
-        assertThrows(IllegalStateException.class, provider::token);
+        assertThrows(DependencyUnavailableException.class, provider::token);
     }
 
     @Test
@@ -370,6 +371,8 @@ class KeyManagementTest {
         ClientCredentialsTokenProvider provider = new ClientCredentialsTokenProvider(properties, transport, Clock.systemUTC());
 
         transport.failure = new IOException("down");
+        assertThrows(DependencyUnavailableException.class, provider::token);
+        transport.failure = new HttpTransport.RefusedException("HTTP 401");
         assertThrows(IllegalStateException.class, provider::token);
         transport.failure = null;
         transport.body = "garbage";

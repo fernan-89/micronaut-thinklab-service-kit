@@ -1,5 +1,6 @@
 package com.thinklab.kit.security;
 
+import com.thinklab.kit.domain.DependencyUnavailableException;
 import com.nimbusds.jose.util.JSONObjectUtils;
 import io.micronaut.context.annotation.Requires;
 import jakarta.inject.Inject;
@@ -19,6 +20,9 @@ import java.util.Objects;
  * shortly before it expires; when that renewal fails, the token in hand is used for as long as it is valid. The
  * authentication service replaces this bean with a local implementation, because it can sign its own service tokens
  * without a network hop.
+ *
+ * <p>An issuer that is down is a {@link DependencyUnavailableException}, so the caller gets a 503. An issuer that refuses
+ * the credentials is a mistake in the configuration of this service, a 500.
  */
 @Singleton
 @Requires(property = "thinklab.security.enabled", value = "true")
@@ -62,6 +66,9 @@ public class ClientCredentialsTokenProvider implements ServiceTokenProvider {
             if (clock.instant().isBefore(expiresAt)) {
                 log.warn("[SECURITY] Unable to renew the service token; the current one is used until {}: {}", expiresAt, e.getMessage());
                 return cached;
+            }
+            if (e instanceof IOException && !(e instanceof HttpTransport.RefusedException)) {
+                throw new DependencyUnavailableException("The authentication service", e);
             }
             throw new IllegalStateException("Unable to obtain a service token from " + properties.getTokenUrl(), e);
         } catch (InterruptedException e) {

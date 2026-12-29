@@ -19,6 +19,13 @@ public interface HttpTransport {
     /** POST a form and return the body of a 2xx response; anything else is an {@link IOException}. */
     String postForm(String url, Map<String, String> form) throws IOException, InterruptedException;
 
+    /** The other side answered, and refused the request itself (4xx): asking again gives the same answer. */
+    class RefusedException extends IOException {
+        RefusedException(String message) {
+            super(message);
+        }
+    }
+
     /** The JDK client implementation with short timeouts. */
     class Default implements HttpTransport {
 
@@ -42,7 +49,8 @@ public interface HttpTransport {
         private String send(HttpRequest request) throws IOException, InterruptedException {
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() / 100 != 2) {
-                throw new IOException("HTTP " + response.statusCode() + " from " + request.uri());
+                String answer = "HTTP " + response.statusCode() + " from " + request.uri();
+                throw response.statusCode() / 100 == 4 ? new RefusedException(answer) : new IOException(answer);
             }
             return response.body();
         }

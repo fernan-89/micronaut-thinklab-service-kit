@@ -1,0 +1,9 @@
+micronaut:
+  application:
+    name: thinklab-lab-service
+warmup:
+  endpoints:
+    hash-service: ${HASH_SERVICE_URL:`http://localhost:8080`}
+thinklab:
+  security:
+    client-id: another-name

@@ -48,6 +48,8 @@ public class GlobalExceptionHandler implements ExceptionHandler<Throwable, HttpR
     private static final String UNKNOWN_ENUM_MESSAGE = "A value outside the allowed list was given.";
     private static final String DATE_MESSAGE =
             "A date must be written as YYYY-MM-DD and a moment as an ISO-8601 instant (2026-10-18T10:00:00Z).";
+    private static final String UNREADABLE_VALUE_MESSAGE = "A value is not in the format it must have.";
+    private static final String PLATFORM_PACKAGE = "com.thinklab.";
     private static final String PROBLEM_TYPE_BASE_URI = "https://api.thinklab.com/errors/";
     private static final String MDC_TRACE_KEY = "traceId";
     private static final String TRACE_ID_HEADER = "X-Trace-Id";
@@ -107,12 +109,24 @@ public class GlobalExceptionHandler implements ExceptionHandler<Throwable, HttpR
     }
 
     /**
-     * The JDK reports a value that is not in an enum with the value itself in the message. What a tool or a person sent
-     * is never repeated, neither to the caller nor in the log: it could hold a path or a credential.
+     * Only a message ThinkLab's own code wrote is meant for a caller ("The limit must be between 1 and 200."). The JDK and
+     * the libraries put the refused value itself, or details of their own, in theirs. What a tool or a person sent is never
+     * repeated, neither to the caller nor in the log: it could hold a path or a credential.
      */
     private static String describe(IllegalArgumentException exception) {
         String message = exception.getMessage();
-        return message != null && message.startsWith(UNKNOWN_ENUM_PREFIX) ? UNKNOWN_ENUM_MESSAGE : message;
+        if (message == null) {
+            return UNREADABLE_VALUE_MESSAGE;
+        }
+        if (message.startsWith(UNKNOWN_ENUM_PREFIX)) {
+            return UNKNOWN_ENUM_MESSAGE;
+        }
+        return thrownByPlatformCode(exception) ? message : UNREADABLE_VALUE_MESSAGE;
+    }
+
+    private static boolean thrownByPlatformCode(Throwable exception) {
+        StackTraceElement[] trace = exception.getStackTrace();
+        return trace.length > 0 && trace[0].getClassName().startsWith(PLATFORM_PACKAGE);
     }
 
     /** The HTTP error status a code ends in, or 409 when it does not end in one. */

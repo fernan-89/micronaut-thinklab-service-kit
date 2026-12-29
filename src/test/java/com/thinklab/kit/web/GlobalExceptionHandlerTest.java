@@ -103,8 +103,8 @@ class GlobalExceptionHandlerTest {
         assertEquals("The request failed structural validation constraints: name: must not be blank",
                 assertProblem(handler.handle(request(), new ConstraintViolationException("name: must not be blank", Set.of())),
                         HttpStatus.BAD_REQUEST, "ERR-VALIDATION-00400").get("detail"));
-        assertEquals("The request failed structural validation constraints: Invalid UUID string: x",
-                assertProblem(handler.handle(request(), new IllegalArgumentException("Invalid UUID string: x")),
+        assertEquals("The request failed structural validation constraints: The limit must be between 1 and 200.",
+                assertProblem(handler.handle(request(), new IllegalArgumentException("The limit must be between 1 and 200.")),
                         HttpStatus.BAD_REQUEST, "ERR-VALIDATION-00400").get("detail"));
         assertProblem(handler.handle(request(), new IllegalArgumentException()), HttpStatus.BAD_REQUEST, "ERR-VALIDATION-00400");
     }
@@ -143,7 +143,10 @@ class GlobalExceptionHandlerTest {
         IllegalArgumentException notAnId = assertThrows(IllegalArgumentException.class, () -> UUID.fromString("hunter2"));
         IllegalArgumentException notANumber = assertThrows(IllegalArgumentException.class, () -> Integer.parseInt("hunter2"));
 
-        for (IllegalArgumentException refused : List.of(notAnId, notANumber, new IllegalArgumentException())) {
+        IllegalArgumentException untraceable = new IllegalArgumentException("nobody knows who wrote this");
+        untraceable.setStackTrace(new StackTraceElement[0]);
+
+        for (IllegalArgumentException refused : List.of(notAnId, notANumber, untraceable, new IllegalArgumentException())) {
             Object detail = assertProblem(handler.handle(request(), refused), HttpStatus.BAD_REQUEST, "ERR-VALIDATION-00400").get("detail");
             assertEquals("The request failed structural validation constraints: A value is not in the format it must have.", detail);
         }

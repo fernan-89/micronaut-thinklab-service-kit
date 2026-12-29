@@ -57,6 +57,7 @@ public class MongoWarmupObserver implements ApplicationEventListener<StartupEven
     private final String infrastructureIpAddress;
     private final ApplicationContext applicationContext;
     private final Duration[] backoff;
+    private final Duration attemptTimeout;
 
     @Inject
     public MongoWarmupObserver(
@@ -65,12 +66,14 @@ public class MongoWarmupObserver implements ApplicationEventListener<StartupEven
             ApplicationContext applicationContext
     ) {
         this(mongoClient, mongoUri, applicationContext,
-                new Duration[]{Duration.ofSeconds(15), Duration.ofSeconds(30), Duration.ofSeconds(60)});
+                new Duration[]{Duration.ofSeconds(15), Duration.ofSeconds(30), Duration.ofSeconds(60)}, Duration.ofSeconds(5));
     }
 
-    /** Test seam: the retry back-off schedule (one entry per retry, then the failure is definitive). */
-    MongoWarmupObserver(MongoClient mongoClient, String mongoUri, ApplicationContext applicationContext, Duration[] backoff) {
+    /** Test seam: the retry back-off schedule (one entry per retry, then the failure is definitive) and the limit of an attempt. */
+    MongoWarmupObserver(MongoClient mongoClient, String mongoUri, ApplicationContext applicationContext, Duration[] backoff,
+                        Duration attemptTimeout) {
         this.backoff = backoff.clone();
+        this.attemptTimeout = attemptTimeout;
         this.mongoClient = Objects.requireNonNull(mongoClient, "Application constraint violated: MongoClient cannot be null.");
         this.applicationContext = Objects.requireNonNull(applicationContext, "Application constraint violated: ApplicationContext cannot be null.");
         this.infrastructureIpAddress = HostInfo.ipAddress("unknown-ip");
@@ -114,7 +117,7 @@ public class MongoWarmupObserver implements ApplicationEventListener<StartupEven
                         log.debug("[MONGODB_WARMUP] Cluster connectivity verified. Checking application database: [{}]", applicationDatabase);
                     })
                     .flatMap(adminRes -> Mono.from(mongoClient.getDatabase(applicationDatabase).runCommand(pingCommand)))
-                    .timeout(Duration.ofSeconds(5))
+                    .timeout(attemptTimeout)
                     .retryWhen(Retry.from(retrySignals -> retrySignals.flatMap(rs -> {
                         injectBootContext();
                         int attempt = (int) rs.totalRetries();
@@ -142,7 +145,9 @@ public class MongoWarmupObserver implements ApplicationEventListener<StartupEven
                                 clusterHosts, applicationDatabase, duration, error.getMessage(), error);
                         applicationContext.stop();
                     })
-                    .block(Duration.ofSeconds(120));
+                    // Every attempt has its own limit, so this always ends. A limit on the whole (it was 120 s, and the four
+                    // attempts take 125) would end the wait before the last attempt could declare the failure definitive.
+                    .block();
 
             injectBootContext();
             log.debug("[MONGODB_WARMUP] Warmup lifecycle completed successfully.");

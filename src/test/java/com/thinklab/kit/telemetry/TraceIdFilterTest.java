@@ -16,8 +16,10 @@ import reactor.test.StepVerifier;
 
 import java.net.InetSocketAddress;
 import java.net.UnknownHostException;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -38,6 +40,13 @@ class TraceIdFilterTest {
         boolean failLookup;
         boolean nameless;
 
+        OfflineFilter() {
+        }
+
+        OfflineFilter(Duration lookupTimeout) {
+            super(lookupTimeout);
+        }
+
         @Override
         String reverseLookup(String clientIp) throws UnknownHostException {
             if (failLookup) {
@@ -47,7 +56,7 @@ class TraceIdFilterTest {
         }
     }
 
-    private final OfflineFilter filter = new OfflineFilter();
+    private OfflineFilter filter = new OfflineFilter();
     private final Map<String, String> headerValues = new HashMap<>();
     private final Map<String, String> mdcSeenByChain = new HashMap<>();
     private final Map<String, Object> attributesSet = new HashMap<>();
@@ -297,6 +306,29 @@ class TraceIdFilterTest {
 
             assertFalse(mdcSeenByChain.get("externalClientHost").startsWith("host-of-"), forwarded);
         }
+    }
+
+    @Test
+    @DisplayName("a slow name server delays a request by no more than the limit, and the masked address is used")
+    void slowLookup() {
+        CountDownLatch never = new CountDownLatch(1);
+        filter = new OfflineFilter(Duration.ofMillis(20)) {
+            @Override
+            String reverseLookup(String clientIp) throws UnknownHostException {
+                try {
+                    never.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                throw new UnknownHostException(clientIp);
+            }
+        };
+        headerValues.put("X-Forwarded-For", "198.51.100.7");
+
+        run();
+
+        assertEquals("198.51.100.***", mdcSeenByChain.get("externalClientHost"));
+        never.countDown();
     }
 
     @Test

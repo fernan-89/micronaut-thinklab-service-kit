@@ -14,6 +14,8 @@ classes, with drift already observed) so it is written, tested and fixed **once*
 | `com.thinklab.kit.health` | `DiscreetHealthAggregator` | Keeps the reason of a failed check in the log: the health routes are public |
 | `com.thinklab.kit.health` | `MongoWarmupObserver` | Startup SDAM warm-up with progressive back-off and fail-fast shutdown |
 | `com.thinklab.kit.health` | `ApplicationShutdownObserver` | Structured teardown telemetry |
+| `com.thinklab.kit.startup` | `ServiceLauncher` / `ServiceDefaults` | The whole `main` of a service; the settings every service has in common |
+| `thinklab/logback-base.xml` | (resource) | The log configuration a service includes |
 | `com.thinklab.kit.data` | `ServiceDatabase` / `MongoFailures` | The service's own database for adapters that use the driver; which failure is a duplicate key |
 | `com.thinklab.kit.data` | `DeclaredIndexes` / `DeclaredIndexInitializer` | The indexes of a collection, declared as a bean and created at startup |
 | `com.thinklab.kit.promises` | `Promise` / `PromiseResponse` / `PromiseSelection` | The answer of `promises/retrieve`, the same in every registry (platform ADR-001) |

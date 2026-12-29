@@ -65,7 +65,8 @@ dependencies {
     testImplementation  'org.mockito:mockito-core'
     testImplementation  'org.mockito:mockito-junit-jupiter'
     testRuntimeOnly     'org.junit.platform:junit-platform-launcher'
-    testRuntimeOnly     'ch.qos.logback:logback-classic'
+    // To read the shared log configuration the way a service does (ADR-013).
+    testImplementation  'ch.qos.logback:logback-classic'
 }
 
 // Integration tests run the kit against real MongoDB (single-node replica set) and NATS JetStream
@@ -165,7 +166,8 @@ tasks.named('jacocoTestReport') {
     classDirectories.setFrom(files(classDirectories.files.collect {
         // NatsConnectionFactory is a bootstrap-only class (real Nats.connect(url) needs a live broker) —
         // same exclusion rationale every service already applies to its own Application.class.
-        fileTree(dir: it, exclude: ['**/$*', '**/*$Definition*', '**/*$Introspection*', '**/*$Intercepted*', '**/NatsConnectionFactory.class'])
+        // ServiceLauncher is that Application.class now: it only comes back when a service stops.
+        fileTree(dir: it, exclude: ['**/$*', '**/*$Definition*', '**/*$Introspection*', '**/*$Intercepted*', '**/NatsConnectionFactory.class', '**/ServiceLauncher.class'])
     }))
 }
 

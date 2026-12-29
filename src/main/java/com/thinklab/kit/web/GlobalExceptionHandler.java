@@ -145,8 +145,20 @@ public class GlobalExceptionHandler implements ExceptionHandler<Throwable, HttpR
     private HttpResponse<Map<String, Object>> businessProblem(BusinessException exception, String path) {
         HttpStatus status = statusOf(exception.getErrorCode());
         Map<String, Object> problem = problem(exception.getErrorCode(), status, exception.getMessage(), path);
-        extensions.forEach(extension -> extension.membersFor(exception).forEach(problem::putIfAbsent));
+        extensions.forEach(extension -> membersOf(extension, exception).forEach(problem::putIfAbsent));
         return HttpResponse.<Map<String, Object>>status(status).body(problem);
+    }
+
+    /** An extension only adds detail: one that fails must not turn the answer to a business rule into a 500. */
+    private static Map<String, Object> membersOf(ProblemExtension extension, BusinessException exception) {
+        try {
+            Map<String, Object> members = extension.membersFor(exception);
+            return members == null ? Map.of() : members;
+        } catch (RuntimeException e) {
+            log.error("[ACTION: GLOBAL_EXCEPTION_HANDLER] [CODE: {}] - The problem extension {} failed; its members are left out.",
+                    exception.getErrorCode(), extension.getClass().getName(), e);
+            return Map.of();
+        }
     }
 
     private static HttpResponse<Map<String, Object>> validationProblem(String message, String path) {

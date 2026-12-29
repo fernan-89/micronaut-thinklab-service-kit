@@ -60,6 +60,8 @@ public class HashServiceAdapter implements HashServicePort {
     }
 
     private Mono<HashTokenResponse> initiate(String payload) {
-        return apiClient.initiate(tenantId, sourceService, SYSTEM_EXECUTOR, new InitiateHashRequest(payload, ALGORITHM, false));
+        return apiClient.initiate(tenantId, sourceService, SYSTEM_EXECUTOR, new InitiateHashRequest(payload, ALGORITHM, false))
+                // Without this an answer with no body completes the caller's chain early: nothing is created and nothing fails.
+                .switchIfEmpty(Mono.error(() -> new IllegalStateException("The Hash Token Registry answered with no body.")));
     }
 }

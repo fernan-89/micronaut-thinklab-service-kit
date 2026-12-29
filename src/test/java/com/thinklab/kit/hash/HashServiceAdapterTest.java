@@ -87,7 +87,7 @@ class HashServiceAdapterTest {
     }
 
     @Test
-    @DisplayName("an answer with nothing in it (the client reads a 404 that way) is a failure, not a value that never comes")
+    @DisplayName("an answer with no body is a failure, not a value that never comes")
     void emptyAnswer() {
         when(apiClient.initiate(any(), any(), any(), any())).thenReturn(Mono.empty());
         HashServiceAdapter adapter = new HashServiceAdapter(apiClient, APPLICATION);

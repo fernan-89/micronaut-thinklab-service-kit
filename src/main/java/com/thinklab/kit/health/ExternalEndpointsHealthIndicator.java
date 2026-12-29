@@ -13,18 +13,14 @@ import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
 import org.reactivestreams.Publisher;
-import org.slf4j.MDC;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-import java.io.File;
-import java.net.InetAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 
@@ -35,17 +31,25 @@ import java.util.Objects;
  * Dual-phase resilient monitor:
  * <ol>
  * <li><b>Startup (Phase 1):</b> Eagerly warms up DNS resolution, TCP sockets, and SSL handshakes.</li>
- * <li><b>Runtime (Phase 2):</b> Continually evaluates external health for Kubernetes Readiness Probes.</li>
+ * <li><b>Runtime (Phase 2):</b> Shows in the health answer which dependency is missing, without taking the service down with it.</li>
  * </ol>
  *
  * @author Thinklab Systems Engineering Team
- * @version 1.7.1
+ * @version 2.0.0
  * @since 1.0
  */
 @Singleton
 @Requires(notEnv = "test")
 @Slf4j
 public class ExternalEndpointsHealthIndicator implements HealthIndicator, ApplicationEventListener<StartupEvent> {
+
+    /**
+     * Works, with something it depends on missing. Micronaut puts it between UP and DOWN and answers it with a 200, so the
+     * service keeps receiving requests: what needs the dependency answers 503 by itself (ADR-007), the rest goes on (ADR-008).
+     */
+    static final HealthStatus DEGRADED = new HealthStatus("DEGRADED", null, null, 100);
+
+    private static final String NAME = "external-endpoints";
 
     private final Map<String, String> targetEndpoints;
     private final String infrastructureHostname;
@@ -109,39 +113,21 @@ public class ExternalEndpointsHealthIndicator implements HealthIndicator, Applic
         }
     }
 
+    /** Never DOWN: what is configured here belongs to another service. Nor does it say where this one runs: the route is public. */
     @Override
     public Publisher<HealthResult> getResult() {
         if (targetEndpoints.isEmpty()) {
-            return Mono.just(HealthResult.builder("external-endpoints")
-                    .status(HealthStatus.UP)
-                    .details(Map.of(
-                            "message", "No external endpoints configured for telemetry.",
-                            "resolvedEnvironment", executionEnvironment,
-                            "resolvedHostname", infrastructureHostname,
-                            "resolvedIpAddress", infrastructureIpAddress
-                    ))
+            return Mono.just(HealthResult.builder(NAME, HealthStatus.UP)
+                    .details(Map.of("message", "No external endpoints configured for telemetry."))
                     .build());
         }
 
         return Flux.fromIterable(targetEndpoints.entrySet())
                 .flatMap(this::checkEndpoint)
                 .collectMap(Map.Entry::getKey, Map.Entry::getValue)
-                .map(details -> {
-                    boolean hasFailures = details.values().stream()
-                            .anyMatch(status -> status.toString().startsWith("DOWN"));
-
-                    HealthStatus aggregatedStatus = hasFailures ? HealthStatus.DOWN : HealthStatus.UP;
-
-                    Map<String, Object> responseTopology = new HashMap<>(details);
-                    responseTopology.put("resolvedEnvironment", executionEnvironment);
-                    responseTopology.put("resolvedHostname", infrastructureHostname);
-                    responseTopology.put("resolvedIpAddress", infrastructureIpAddress);
-
-                    return HealthResult.builder("external-endpoints")
-                            .status(aggregatedStatus)
-                            .details(responseTopology)
-                            .build();
-                });
+                .map(details -> HealthResult.builder(NAME, details.values().stream().allMatch("UP"::equals) ? HealthStatus.UP : DEGRADED)
+                        .details(details)
+                        .build());
     }
 
     private Mono<Map.Entry<String, String>> checkEndpoint(Map.Entry<String, String> endpointDefinition) {

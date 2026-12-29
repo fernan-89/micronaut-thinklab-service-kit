@@ -48,6 +48,7 @@ import java.util.Objects;
 @Singleton
 @Requires(notEnv = "test")
 @Requires(beans = MongoClient.class)
+@Requires(property = "mongodb.uri")
 @Slf4j
 public class MongoWarmupObserver implements ApplicationEventListener<StartupEvent> {
 

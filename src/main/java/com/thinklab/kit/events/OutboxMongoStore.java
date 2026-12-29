@@ -35,6 +35,7 @@ import java.util.UUID;
 @Singleton
 @Requires(property = "thinklab.events.enabled", value = "true")
 @Requires(beans = MongoClient.class)
+@Requires(property = "mongodb.uri")
 public class OutboxMongoStore implements OutboxStore {
 
     /**

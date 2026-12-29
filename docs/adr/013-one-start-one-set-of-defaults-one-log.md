@@ -20,6 +20,8 @@ ever used, and in one of them that configuration had an element that does not ex
 6. The provider of Bouncy Castle is not registered here. One service uses it, and registers it itself.
 
 ## Consequences
+- The settings of MongoDB are among the defaults, and with any of them Micronaut offers a client. So the beans of the kit
+  that need the database now ask for `mongodb.uri` too, not only for a client.
 - An `application.yml` goes from about 200 lines to its own name, port, addresses and security.
 - Changing a default is a release of the kit, and reaches a service only when it takes that version.
 - A service that keeps its old file works as before: its own values win.

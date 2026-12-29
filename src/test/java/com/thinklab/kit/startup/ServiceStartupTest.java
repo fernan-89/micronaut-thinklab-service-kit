@@ -85,7 +85,9 @@ class ServiceStartupTest {
         configurator.doConfigure(new ByteArrayInputStream(
                 "<configuration><include resource=\"thinklab/logback-base.xml\"/></configuration>".getBytes(StandardCharsets.UTF_8)));
 
-        List<Status> problems = context.getStatusManager().getCopyOfStatusList().stream().filter(status -> status.getLevel() > Status.INFO).toList();
+        List<Status> problems = context.getStatusManager().getCopyOfStatusList().stream().filter(status -> status.getLevel() > Status.INFO)
+                // Said because this test reads the configuration from memory: there is no file to watch.
+                .filter(status -> !status.getMessage().contains("ConfigurationWatchList")).toList();
         assertTrue(problems.isEmpty(), problems::toString);
         assertNotNull(context.getLogger(Logger.ROOT_LOGGER_NAME).getAppender("ASYNC_STDOUT"));
         assertEquals("WARN", context.getLogger("io.netty").getLevel().toString());

@@ -2,7 +2,7 @@
 <!-- The log of every service (ADR-013): one line per event on the console, written by a thread of its own so that a slow
      terminal never holds a request. The logback.xml of a service is a <configuration> that includes this file. -->
 <included>
-    <shutdownHook class="ch.qos.logback.core.hook.DelayingShutdownHook"/>
+    <shutdownHook class="ch.qos.logback.core.hook.DefaultShutdownHook"/>
 
     <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>

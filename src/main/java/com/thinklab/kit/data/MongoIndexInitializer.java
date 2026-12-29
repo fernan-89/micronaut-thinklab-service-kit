@@ -49,6 +49,7 @@ import java.util.Objects;
  */
 @Singleton
 @Requires(beans = MongoClient.class)
+@Requires(property = "mongodb.uri")
 @Requires(classes = MappedEntity.class)
 @Requires(property = "thinklab.mongo.create-indexes", notEquals = "false")
 public class MongoIndexInitializer implements ApplicationEventListener<StartupEvent> {

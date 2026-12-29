@@ -86,7 +86,7 @@ class LabSampleMongoRepositoryAdapterTest {
     @Test
     @DisplayName("what a list reads comes without the trail, and is still one of the domain")
     void withoutTrail() {
-        LabSampleDocument read = new LabSampleDocument(labSample.getId(), labSample.getOrganisationId(), "First", null, "ACTIVE", labSample.getCreatedAt(), null, null);
+        LabSampleDocument read = new LabSampleDocument(labSample.getId(), labSample.getOrganisationId(), "First", null, "ACTIVE", labSample.getCreatedAt(), labSample.getUpdatedAt(), null);
 
         assertEquals(List.of(), read.toDomain().getAuditTrail());
     }

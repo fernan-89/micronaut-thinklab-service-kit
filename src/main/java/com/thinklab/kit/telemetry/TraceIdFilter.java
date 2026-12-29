@@ -19,6 +19,8 @@ import reactor.util.context.Context;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Infrastructure Component: Reactive MDC Traceability & External Caller Forensics Filter.
@@ -48,6 +50,8 @@ public class TraceIdFilter implements HttpServerFilter {
     private static final String FORWARDED_FOR_HEADER = "X-Forwarded-For";
     private static final String W3C_TRACE_PARENT_HEADER = "traceparent";
     private static final String B3_TRACE_ID_HEADER = "X-B3-TraceId";
+    /** version-traceId-parentId-flags; a later version may append more after another dash. */
+    private static final Pattern W3C_TRACE_PARENT = Pattern.compile("\\p{XDigit}{2}-(\\p{XDigit}{32})-\\p{XDigit}{16}-\\p{XDigit}{2}");
 
     private static final String MDC_TRACE_KEY = "traceId";
     private static final String MDC_CLIENT_IP_KEY = "clientIp";
@@ -134,8 +138,11 @@ public class TraceIdFilter implements HttpServerFilter {
 
     private String resolveTraceId(HttpRequest<?> request) {
         String traceparent = request.getHeaders().get(W3C_TRACE_PARENT_HEADER);
-        if (traceparent != null && traceparent.length() >= 55) {
-            return traceparent.split("-")[1];
+        if (traceparent != null) {
+            Matcher w3c = W3C_TRACE_PARENT.matcher(traceparent);
+            if (w3c.lookingAt()) {
+                return w3c.group(1);
+            }
         }
 
         String b3TraceId = request.getHeaders().get(B3_TRACE_ID_HEADER);

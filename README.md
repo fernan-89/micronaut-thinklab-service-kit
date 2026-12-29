@@ -14,12 +14,12 @@ classes, with drift already observed) so it is written, tested and fixed **once*
 | `com.thinklab.kit.health` | `DiscreetHealthAggregator` | Keeps the reason of a failed check in the log: the health routes are public |
 | `com.thinklab.kit.health` | `MongoWarmupObserver` | Startup SDAM warm-up with progressive back-off and fail-fast shutdown |
 | `com.thinklab.kit.health` | `ApplicationShutdownObserver` | Structured teardown telemetry |
-| `com.thinklab.kit.startup` | `ServiceLauncher` / `ServiceDefaults` | The whole `main` of a service; the settings every service has in common |
-| `thinklab/logback-base.xml` | (resource) | The log configuration a service includes |
-| `com.thinklab.kit.test` | `Containers` / `ErrorContract` / `ServiceSettingsContract` | For the tests of a service, published apart (see Tests of a service) |
 | `com.thinklab.kit.data` | `ServiceDatabase` / `MongoFailures` | The service's own database for adapters that use the driver; which failure is a duplicate key |
 | `com.thinklab.kit.data` | `DeclaredIndexes` / `DeclaredIndexInitializer` | The indexes of a collection, declared as a bean and created at startup |
 | `com.thinklab.kit.promises` | `Promise` / `PromiseResponse` / `PromiseSelection` | The answer of `promises/retrieve`, the same in every registry (platform ADR-001) |
+| `com.thinklab.kit.startup` | `ServiceLauncher` / `ServiceDefaults` | The whole `main` of a service; the settings every service has in common |
+| `thinklab/logback-base.xml` | (resource) | The log configuration a service includes |
+| `com.thinklab.kit.test` | `Containers` / `ErrorContract` / `ServiceSettingsContract` | For the tests of a service, published apart (see Tests of a service) |
 | `com.thinklab.kit.events` | `OutboxStore` / `OutboxMongoStore` | Transactional-outbox storage (generic, Mongo-backed) |
 | `com.thinklab.kit.events` | `EventPublisher` / `NatsEventPublisher` | Publishes a relayed event to NATS JetStream |
 | `com.thinklab.kit.events` | `OutboxRelay` / `NatsStreamInitializer` | Scheduled outbox-to-broker relay; idempotent stream bootstrap |
@@ -46,10 +46,11 @@ repositories {
         credentials { username = System.getenv('GITHUB_ACTOR'); password = System.getenv('GITHUB_TOKEN') }
     }
 }
-dependencies { implementation 'com.thinklab:micronaut-thinklab-service-kit:0.7.0' }
+dependencies { implementation 'com.thinklab:micronaut-thinklab-service-kit:0.8.0' }
 ```
 
-and in `Application.main`: `com.thinklab.kit.telemetry.ReactorMdcBridge.register();`.
+and the whole `main` of the service: `ServiceLauncher.run(Application.class, args);`. The section Build of a service has the plugin
+that brings this dependency and everything else a service needs.
 
 ## Build and test
 

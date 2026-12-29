@@ -2,19 +2,28 @@ package com.thinklab.kit.data;
 
 import com.mongodb.reactivestreams.client.MongoClient;
 import com.thinklab.kit.Containers;
+import com.mongodb.MongoException;
+import com.mongodb.client.model.Filters;
+import com.mongodb.client.model.IndexModel;
+import com.mongodb.client.model.IndexOptions;
+import com.mongodb.client.model.Indexes;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import io.micronaut.test.support.TestPropertyProvider;
 import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
 import org.bson.Document;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** {@link MongoIndexInitializer} in a real context: the declared indexes exist once the application has started. */
@@ -45,5 +54,55 @@ class MongoIndexInitializerIT implements TestPropertyProvider {
         assertTrue(code.getBoolean("unique"));
         assertTrue(indexes.stream().anyMatch(i -> i.get("key", Document.class).equals(new Document("ext_ref", 1))),
                 () -> "indexes: " + indexes);
+    }
+
+    @Singleton
+    static class WidgetIndexes implements DeclaredIndexes {
+        @Override
+        public String collection() {
+            return "raw_widgets";
+        }
+
+        @Override
+        public List<IndexModel> indexes() {
+            return List.of(new IndexModel(Indexes.ascending("organisationId", "name"), new IndexOptions().unique(true).name("raw_widget_name")
+                    .partialFilterExpression(Filters.eq("status", "ACTIVE"))));
+        }
+    }
+
+    public static class RawWidget {
+        private UUID id;
+        private String name;
+        private String status;
+
+        public UUID getId() { return id; }
+        public void setId(UUID id) { this.id = id; }
+        public String getName() { return name; }
+        public void setName(String name) { this.name = name; }
+        public String getStatus() { return status; }
+        public void setStatus(String status) { this.status = status; }
+    }
+
+    @Inject
+    ServiceDatabase database;
+
+    private Mono<?> insert(String name, String status) {
+        RawWidget widget = new RawWidget();
+        widget.setId(UUID.randomUUID());
+        widget.setName(name);
+        widget.setStatus(status);
+        return Mono.from(database.collection("raw_widgets", RawWidget.class).insertOne(widget));
+    }
+
+    @Test
+    @DisplayName("an index a service declares exists with its options, and the write it refuses is recognised by its name")
+    void indexesOfTheDriver() {
+        insert("printer", "ACTIVE").block();
+        insert("printer", "RETIRED").block();
+
+        MongoException refused = assertThrows(MongoException.class, () -> insert("printer", "ACTIVE").block());
+
+        assertTrue(MongoFailures.isDuplicateKey(refused, "raw_widget_name"), refused::toString);
+        assertEquals(2, Mono.from(database.collection("raw_widgets").countDocuments()).block());
     }
 }

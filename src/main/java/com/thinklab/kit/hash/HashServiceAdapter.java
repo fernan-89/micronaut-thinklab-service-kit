@@ -1,5 +1,7 @@
 package com.thinklab.kit.hash;
 
+import com.thinklab.kit.client.DependencyFailures;
+import com.thinklab.kit.domain.DependencyUnavailableException;
 import com.thinklab.kit.domain.HashServicePort;
 import com.thinklab.kit.hash.HashApiClient.HashTokenResponse;
 import com.thinklab.kit.hash.HashApiClient.InitiateHashRequest;
@@ -47,7 +49,7 @@ public class HashServiceAdapter implements HashServicePort {
                 .doOnSuccess(id -> log.debug("[INTEGRATION] Successfully retrieved Sovereign ID: {}", id))
                 .doOnError(error -> log.error("[INTEGRATION FAILURE] Failed to fetch Sovereign ID from Hash Token Registry", error))
                 // The caller learns that the dependency failed, never how: the details stay in the log.
-                .onErrorMap(error -> new IllegalStateException("Dependency Failure: Hash Token Registry Service is currently unavailable", error));
+                .onErrorMap(error -> failure("Dependency Failure: the Hash Token Registry did not issue an id", error));
     }
 
     @Override
@@ -56,7 +58,13 @@ public class HashServiceAdapter implements HashServicePort {
         return initiate(rawData)
                 .map(HashTokenResponse::generatedHash)
                 .doOnError(error -> log.error("[INTEGRATION FAILURE] Failed to hash sensitive data", error))
-                .onErrorMap(error -> new IllegalStateException("Dependency Failure: Hash Token Registry cryptographic operations are unavailable", error));
+                .onErrorMap(error -> failure("Dependency Failure: the Hash Token Registry did not hash the value", error));
+    }
+
+    /** A registry that is down is a 503 the caller can try again; one that refuses what the kit sent is a defect of ours, a 500. */
+    private static Throwable failure(String message, Throwable error) {
+        Throwable translated = DependencyFailures.translate("The Hash Token Registry", error);
+        return translated instanceof DependencyUnavailableException ? translated : new IllegalStateException(message, error);
     }
 
     private Mono<HashTokenResponse> initiate(String payload) {

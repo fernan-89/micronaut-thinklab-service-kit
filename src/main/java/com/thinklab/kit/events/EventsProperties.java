@@ -75,7 +75,7 @@ public class EventsProperties {
         this.relayPollInterval = relayPollInterval;
     }
 
-    /** Reserved for a future dead-letter/backoff policy; not yet enforced by {@link OutboxRelay}. */
+    /** How many times an event may be refused, or a message fail, before it is set aside (kit ADR-009). */
     public int getRelayMaxAttempts() {
         return relayMaxAttempts;
     }

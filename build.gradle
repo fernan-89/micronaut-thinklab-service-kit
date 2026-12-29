@@ -63,7 +63,8 @@ dependencies {
     testImplementation  'org.mockito:mockito-core'
     testImplementation  'org.mockito:mockito-junit-jupiter'
     testRuntimeOnly     'org.junit.platform:junit-platform-launcher'
-    testRuntimeOnly     'ch.qos.logback:logback-classic'
+    // To read the shared log configuration the way a service does (ADR-013).
+    testImplementation  'ch.qos.logback:logback-classic'
 }
 
 // Integration tests run the kit against real MongoDB (single-node replica set) and NATS JetStream

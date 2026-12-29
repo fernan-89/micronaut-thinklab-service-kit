@@ -1,7 +1,7 @@
 package com.thinklab.kit.data;
 
 import com.mongodb.reactivestreams.client.MongoClient;
-import com.thinklab.kit.Containers;
+import com.thinklab.kit.test.Containers;
 import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import io.micronaut.test.support.TestPropertyProvider;
 import jakarta.inject.Inject;

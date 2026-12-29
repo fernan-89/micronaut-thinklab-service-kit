@@ -16,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import reactor.core.publisher.Flux;
@@ -27,7 +28,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -175,6 +178,20 @@ class OutboxMongoStoreTest {
     }
 
     @Test
+    @DisplayName("markRefused counts the attempt and keeps the reason, and only the last one sets the event aside")
+    void markRefused() {
+        ArgumentCaptor<Bson> update = ArgumentCaptor.forClass(Bson.class);
+        when(mongoCollection.updateOne(any(Bson.class), update.capture())).thenReturn(Mono.just(UpdateResult.acknowledged(1, 1L, null)));
+
+        StepVerifier.create(store.markRefused(UUID.randomUUID(), "too large", false)).verifyComplete();
+        assertTrue(update.getValue().toString().contains("too large"));
+        assertFalse(update.getValue().toString().contains("parkedAt"));
+
+        StepVerifier.create(store.markRefused(UUID.randomUUID(), "too large", true)).verifyComplete();
+        assertTrue(update.getValue().toString().contains("parkedAt"));
+    }
+
+    @Test
     @DisplayName("mandatory collaborators and arguments are null-checked")
     void nullGuards() {
         EventsProperties properties = new EventsProperties();
@@ -183,6 +200,7 @@ class OutboxMongoStoreTest {
         assertThrows(NullPointerException.class, () -> new OutboxMongoStore(mongoClient, null, properties, connectionOperations));
         assertThrows(NullPointerException.class, () -> store.append(null));
         assertThrows(NullPointerException.class, () -> store.markPublished(null));
+        assertThrows(NullPointerException.class, () -> store.markRefused(null, "why", true));
     }
 
     @Test
@@ -201,5 +219,10 @@ class OutboxMongoStoreTest {
         assertEquals(event.occurredAt(), document.getOccurredAt());
         assertEquals(event.publishedAt(), document.getPublishedAt());
         assertEquals(event.attempts(), document.getAttempts());
+
+        document.setLastError("too large");
+        document.setParkedAt(now);
+        assertEquals("too large", document.getLastError());
+        assertEquals(now, document.getParkedAt());
     }
 }

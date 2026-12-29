@@ -10,12 +10,14 @@ classes, with drift already observed) so it is written, tested and fixed **once*
 |---|---|---|
 | `com.thinklab.kit.telemetry` | `TraceIdFilter` | W3C `traceparent` extraction, PII-safe client IP, MDC population, async reverse DNS |
 | `com.thinklab.kit.telemetry` | `ReactorMdcBridge` | Reactor hook that carries the MDC across thread hops (`register()` from `main`) |
-| `com.thinklab.kit.health` | `ExternalEndpointsHealthIndicator` | Startup warm-up and readiness probe of `warmup.endpoints.*` dependencies |
+| `com.thinklab.kit.health` | `ExternalEndpointsHealthIndicator` | Startup warm-up of the `warmup.endpoints.*` dependencies; a missing one shows as `DEGRADED`, never `DOWN` |
+| `com.thinklab.kit.health` | `DiscreetHealthAggregator` | Keeps the reason of a failed check in the log: the health routes are public |
 | `com.thinklab.kit.health` | `MongoWarmupObserver` | Startup SDAM warm-up with progressive back-off and fail-fast shutdown |
 | `com.thinklab.kit.health` | `ApplicationShutdownObserver` | Structured teardown telemetry |
 | `com.thinklab.kit.events` | `OutboxStore` / `OutboxMongoStore` | Transactional-outbox storage (generic, Mongo-backed) |
 | `com.thinklab.kit.events` | `EventPublisher` / `NatsEventPublisher` | Publishes a relayed event to NATS JetStream |
-| `com.thinklab.kit.events` | `OutboxRelay` / `NatsStreamInitializer` | Scheduled outbox-to-broker relay; idempotent stream bootstrap |
+| `com.thinklab.kit.events` | `OutboxRelay` / `NatsStreamInitializer` / `OutboxIndexInitializer` | Scheduled outbox-to-broker relay; idempotent stream and index bootstrap |
+| `com.thinklab.kit.events` | `EventConsumers` / `EventHandler` | Durable subscription, with the platform's rule for a message that fails |
 | `com.thinklab.kit.domain` | `BusinessException` / `DependencyUnavailableException` / `HashServicePort` | Plain Java base of every business error; the 503 for a dependency that is down; port to the Hash Token Registry |
 | `com.thinklab.kit.web` | `GlobalExceptionHandler` / `ValidationExceptionHandler` / `MongoExceptionHandler` / `ProblemExtension` | RFC 7807 answer to every exception |
 | `com.thinklab.kit.web` | `ProblemErrorResponseProcessor` | The same answer to the errors Micronaut finds before a use case (no such route, unreadable input) |
@@ -23,7 +25,7 @@ classes, with drift already observed) so it is written, tested and fixed **once*
 | `com.thinklab.kit.hash` | `HashServiceAdapter` | Sovereign ids and hashes from the Hash Token Registry |
 | `com.thinklab.kit.time` | `ClockConfig` | The UTC `Clock` bean |
 
-Beans are discovered automatically (`@Singleton` / `@Filter`); the two health classes are disabled in the
+Beans are discovered automatically (`@Singleton` / `@Filter`); the warm-up health classes are disabled in the
 `test` environment. `MongoWarmupObserver` needs `mongodb.uri` and a reactive `MongoClient` bean, so the
 kit declares the Mongo driver `compileOnly` and each service supplies it.
 
@@ -114,6 +116,20 @@ philosophy as the Mongo driver) and `mongodb.uri` + a reactive `MongoClient` bea
 `OutboxMongoStore`. A producer can always inject `OutboxStore` regardless of whether events are enabled:
 `NoopOutboxStore` (`@Secondary`) is the fallback bean when `OutboxMongoStore` is not active, so turning
 the event backbone on or off never changes a use case's constructor.
+
+An event the broker refuses ten times (`thinklab.events.relay-max-attempts`) is set aside on its own document, with the reason; a message
+a consumer cannot process ten times goes to `parked_events`. Both log `[EVENTS_PARKED]` and add to `thinklab_events_parked_total`; an outage
+never counts. A published event is deleted after 7 days (0.8.0, [ADR-009](docs/adr/009-set-aside-the-events-that-keep-failing.md)).
+
+```java
+@Singleton
+@Requires(property = "thinklab.events.enabled", value = "true")
+class WorkOrderSubscription implements ApplicationEventListener<StartupEvent> {
+    public void onApplicationEvent(StartupEvent event) {
+        consumers.subscribe("it-asset-registry-worker", "it-hardware-maintenance.workorder.*", handler);
+    }
+}
+```
 
 ## MongoDB indexes (0.5.0)
 

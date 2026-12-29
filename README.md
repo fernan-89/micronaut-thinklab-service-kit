@@ -46,7 +46,7 @@ repositories {
         credentials { username = System.getenv('GITHUB_ACTOR'); password = System.getenv('GITHUB_TOKEN') }
     }
 }
-dependencies { implementation 'com.thinklab:micronaut-thinklab-service-kit:0.7.0' }
+dependencies { implementation 'com.thinklab:micronaut-thinklab-service-kit:0.8.0' }
 ```
 
 and in `Application.main`: `com.thinklab.kit.telemetry.ReactorMdcBridge.register();`.

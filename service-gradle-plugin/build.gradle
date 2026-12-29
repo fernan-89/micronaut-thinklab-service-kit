@@ -1,0 +1,68 @@
+plugins {
+    id 'groovy-gradle-plugin'
+    id 'maven-publish'
+}
+
+group   = rootProject.group
+version = rootProject.version
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    gradlePluginPortal()
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'io.micronaut.application:io.micronaut.application.gradle.plugin:4.4.2'
+    implementation 'io.micronaut.aot:io.micronaut.aot.gradle.plugin:4.4.2'
+
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly    'org.junit.platform:junit-platform-launcher'
+}
+
+// The plugin brings the kit of its own version: a service names one version, once.
+tasks.named('processResources') {
+    inputs.property('kitVersion', project.version)
+    filesMatching('**/kit.properties') {
+        expand(kitVersion: project.version)
+    }
+}
+
+// The tests build a small service for real, with the kit as it stands here, published to a folder of this build.
+def testRepository = layout.buildDirectory.dir('test-repository')
+
+rootProject.publishing.repositories {
+    maven {
+        name = 'pluginTest'
+        url = testRepository
+    }
+}
+
+tasks.named('test') {
+    dependsOn ':publishKitPublicationToPluginTestRepository'
+    useJUnitPlatform()
+    systemProperty 'test.repository', testRepository.get().asFile.path
+    testLogging {
+        events 'passed', 'failed'
+        exceptionFormat 'full'
+    }
+}
+
+publishing {
+    repositories {
+        maven {
+            name = 'GitHubPackages'
+            url = uri('https://maven.pkg.github.com/fernan-89/micronaut-thinklab-service-kit')
+            credentials {
+                username = System.getenv('GITHUB_ACTOR')
+                password = System.getenv('GITHUB_TOKEN')
+            }
+        }
+    }
+}

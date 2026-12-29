@@ -33,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 @MicronautTest(transactional = false)
 @Property(name = "thinklab.security.enabled", value = "true")
 @Property(name = "thinklab.security.public-paths", value = "/open,/health/")
+@Property(name = "thinklab.security.requester-routes", value = "GET /who*,post /write")
 class SecurityFilterIntegrationTest {
 
     @io.micronaut.serde.annotation.Serdeable
@@ -194,6 +195,23 @@ class SecurityFilterIntegrationTest {
         assertEquals(HttpStatus.OK, statusOf(HttpRequest.POST("/write", "{}").bearerAuth(operator)));
         assertEquals(HttpStatus.FORBIDDEN, statusOf(HttpRequest.DELETE("/erase").bearerAuth(operator)));
         assertEquals(HttpStatus.OK, statusOf(HttpRequest.DELETE("/erase").bearerAuth(admin)));
+    }
+
+    @Test
+    @DisplayName("a requester only reaches the routes listed for the role, and public paths")
+    void requester() {
+        String requester = signer.issue("r", "t", Role.REQUESTER, null);
+
+        assertEquals(HttpStatus.OK, statusOf(HttpRequest.GET("/whoami").bearerAuth(requester)));
+        assertEquals(HttpStatus.OK, statusOf(HttpRequest.POST("/write", "{}").bearerAuth(requester)));
+        assertEquals(HttpStatus.OK, statusOf(HttpRequest.GET("/open").bearerAuth(requester)));
+
+        HttpClientResponseException refused = assertThrows(HttpClientResponseException.class,
+                () -> client.toBlocking().exchange(HttpRequest.GET("/service-echo").bearerAuth(requester)));
+        assertEquals(HttpStatus.FORBIDDEN, refused.getStatus());
+        assertEquals("The role REQUESTER is not allowed to use this address.",
+                refused.getResponse().getBody(Map.class).map(m -> m.get("detail")).orElse(null));
+        assertEquals(HttpStatus.FORBIDDEN, statusOf(HttpRequest.DELETE("/erase").bearerAuth(requester)));
     }
 
     @Test

@@ -73,9 +73,17 @@ looked up by `kid`) required outside `thinklab.security.public-paths`, role-base
 (`Role`), and `X-Tenant-Id` / `X-Executor` / `X-Role` derived from the token (a conflicting tenant header is
 403; `SERVICE` tokens act for any tenant). `Role` is deliberately coarse (method-based only): `VIEWER` reads,
 `OPERATOR`/`REQUESTER` read and write but never delete, `ADMIN`/`SERVICE` do everything. `REQUESTER` (Journey 6,
-self-service ticket filing) gets the same method envelope as `OPERATOR` on purpose - resource-level scoping
-("only see your own tickets, never internal notes") is each owning service's job, comparing the token-derived
-`X-Executor` against the resource's own requester id, not this enum's.
+self-service ticket filing) is refused everywhere except on the routes the service lists (0.8.0,
+[ADR-011](docs/adr/011-a-requester-only-reaches-what-a-service-lists.md)); seeing only one's own tickets is still each owning
+service's job, comparing the token-derived `X-Executor` against the resource's own requester id.
+
+```yaml
+thinklab:
+  security:
+    requester-routes:
+      - GET /it-knowledge-base/v1/*/retrieve
+      - POST /it-service-request/v1/initiate
+```
 
 The trust model is asymmetric: only the token **issuer** (the authentication service) holds a private key and
 uses `JwtSigner` to mint tokens; every other service only **verifies**, with `JwtVerifier` and `KeyProvider`

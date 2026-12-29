@@ -14,6 +14,7 @@ classes, with drift already observed) so it is written, tested and fixed **once*
 | `com.thinklab.kit.health` | `DiscreetHealthAggregator` | Keeps the reason of a failed check in the log: the health routes are public |
 | `com.thinklab.kit.health` | `MongoWarmupObserver` | Startup SDAM warm-up with progressive back-off and fail-fast shutdown |
 | `com.thinklab.kit.health` | `ApplicationShutdownObserver` | Structured teardown telemetry |
+| `com.thinklab.kit.promises` | `Promise` / `PromiseResponse` / `PromiseSelection` | The answer of `promises/retrieve`, the same in every registry (platform ADR-001) |
 | `com.thinklab.kit.events` | `OutboxStore` / `OutboxMongoStore` | Transactional-outbox storage (generic, Mongo-backed) |
 | `com.thinklab.kit.events` | `EventPublisher` / `NatsEventPublisher` | Publishes a relayed event to NATS JetStream |
 | `com.thinklab.kit.events` | `OutboxRelay` / `NatsStreamInitializer` / `OutboxIndexInitializer` | Scheduled outbox-to-broker relay; idempotent stream and index bootstrap |

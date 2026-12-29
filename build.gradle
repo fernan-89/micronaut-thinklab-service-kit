@@ -1,6 +1,7 @@
 plugins {
     id 'io.micronaut.library' version '4.4.2'
     id 'maven-publish'
+    id 'java-test-fixtures'
     id 'jacoco'
 }
 
@@ -63,6 +64,14 @@ dependencies {
     testImplementation  'org.mockito:mockito-core'
     testImplementation  'org.mockito:mockito-junit-jupiter'
     testRuntimeOnly     'org.junit.platform:junit-platform-launcher'
+
+    // What the tests of a service use (ADR-014).
+    testFixturesApi     platform('io.micronaut.platform:micronaut-platform:4.4.2')
+    testFixturesApi     platform('org.testcontainers:testcontainers-bom:2.0.5')
+    testFixturesApi     'org.junit.jupiter:junit-jupiter-api'
+    testFixturesApi     'org.testcontainers:testcontainers-mongodb'
+    testFixturesImplementation 'io.micronaut:micronaut-http-server'
+    testFixturesImplementation 'org.yaml:snakeyaml'
     // To read the shared log configuration the way a service does (ADR-013).
     testImplementation  'ch.qos.logback:logback-classic'
 }
@@ -76,6 +85,7 @@ testing {
             useJUnitJupiter()
             dependencies {
                 implementation project()
+                implementation testFixtures(project())
                 implementation platform('io.micronaut.platform:micronaut-platform:4.4.2')
                 annotationProcessor platform('io.micronaut.platform:micronaut-platform:4.4.2')
                 implementation platform('org.testcontainers:testcontainers-bom:2.0.5')

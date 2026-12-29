@@ -17,7 +17,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -32,6 +32,17 @@ jobs:
       # What the release job will publish, built here: a publication that is broken must not wait for the release to show.
       - name: Build what is published
         run: ./gradlew publishToMavenLocal --console=plain
+      # The service that new-service.sh writes, built with the kit of this change (ADR-017): a template that broke must not wait for the
+      # day someone needs a new service. Its tests are the ones it is born with, on a real MongoDB, with the 100% gate.
+      - name: Create a service - the names and what is refused
+        run: scripts/new-service-test.sh
+      - name: Create a service - build it, test it and pack its image
+        run: |
+          mkdir -p "$RUNNER_TEMP/workspace"
+          scripts/new-service.sh it-asset-tag-registry AssetTag 8199 --no-platform --workspace "$RUNNER_TEMP/workspace"
+          cd "$RUNNER_TEMP/workspace/micronaut-it-asset-tag-registry-service"
+          ./gradlew check installDist --console=plain
+          docker build -t it-asset-tag-registry:ci .
       - name: Upload test and coverage reports
         if: failure()
         uses: actions/upload-artifact@v7
@@ -40,6 +51,7 @@ jobs:
           path: |
             build/reports/tests/
             build/reports/jacoco/test/
+            ${{ runner.temp }}/workspace/*/build/reports/
 
   # Publishes the version declared in build.gradle the first time it reaches master, then tags it.
   # Services depend on the kit by version, so an unpublished version breaks every consumer's build -

@@ -1,0 +1,19 @@
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+# A newer push to the same PR supersedes the run in progress; pushes to master always run to completion.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The CI of every service, at the version of the kit this one uses (kit ADR-015).
+  build:
+    uses: fernan-89/micronaut-thinklab-service-kit/.github/workflows/service-ci.yml@v0.0.0-kit
+    permissions:
+      contents: read
+      packages: read

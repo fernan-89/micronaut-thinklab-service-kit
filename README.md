@@ -104,6 +104,20 @@ version = '0.1.0-SNAPSHOT'
 
 Its CI calls `.github/workflows/service-ci.yml` of this repository at the same version.
 
+## A new service
+
+`scripts/new-service.sh` writes one that already works ([ADR-017](docs/adr/017-a-new-service-comes-from-a-template.md)): its Control
+Record can be created, read, listed, updated, deactivated and activated, with its trail, its tests, its Postman suite and its smoke.
+With `thinklab-platform`, the gateway and the authentication service cloned next to the kit, it connects the service to them too.
+
+```bash
+scripts/new-service.sh it-contract-registry Contract 8116
+scripts/new-service.sh --help
+```
+
+It only writes files. Creating the repository on GitHub, committing and pushing stay with you, and it never touches a service that
+exists. What is left to write is the domain: the fields, the rules, the indexes, the events, the ADR of the service and its screen.
+
 ## Tests of a service (0.8.0)
 
 ```groovy

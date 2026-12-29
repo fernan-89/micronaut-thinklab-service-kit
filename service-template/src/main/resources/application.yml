@@ -1,0 +1,42 @@
+# What is of this service alone: how every service runs comes from the kit (thinklab/service-defaults.properties, kit ADR-013).
+
+micronaut:
+  application:
+    name: thinklab-it-lab-sample-registry-service
+
+  http:
+    services:
+      hash-service:
+        url: ${HASH_SERVICE_URL:`http://localhost:8080`}
+
+  server:
+    port: ${MICRONAUT_SERVER_PORT:8999}
+
+mongodb:
+  uri: ${MONGODB_URI:`mongodb://localhost:27017/thinklab_it_lab_sample_registry_db`}
+
+warmup:
+  endpoints:
+    hash-service: ${HASH_SERVICE_URL:`http://localhost:8080`}/health/liveness
+
+# ----------------------------------------------------------------------------------------------
+# Platform security (ADR-020, ADR-021). This service only VERIFIES tokens, with the issuer public keys fetched
+# from its JWKS endpoint, and polls the issuer for revoked sessions. Calls to other services use the
+# client-credentials flow. Off by default; set THINKLAB_SECURITY_ENABLED=true to require bearer tokens.
+# ----------------------------------------------------------------------------------------------
+thinklab:
+  security:
+    enabled: ${THINKLAB_SECURITY_ENABLED:false}
+    service-name: thinklab-it-lab-sample-registry-service
+    jwks-url: ${THINKLAB_JWKS_URL:`http://localhost:8082/party-authentication/v1/.well-known/jwks.json`}
+    revocation-url: ${THINKLAB_REVOCATION_URL:`http://localhost:8082/party-authentication/v1/session/revoked`}
+    token-url: ${THINKLAB_TOKEN_URL:`http://localhost:8082/party-authentication/v1/token/service`}
+    client-id: thinklab-it-lab-sample-registry-service
+    client-secret: ${THINKLAB_CLIENT_SECRET:}
+
+  # ----------------------------------------------------------------------------------------------
+  # Event backbone (kit ADR-003). This service neither publishes nor consumes events. The kit still wires the backbone, off by default; set THINKLAB_EVENTS_ENABLED=true to consume from NATS JetStream locally.
+  # ----------------------------------------------------------------------------------------------
+  events:
+    enabled: ${THINKLAB_EVENTS_ENABLED:false}
+    nats-url: ${THINKLAB_EVENTS_NATS_URL:`nats://localhost:4222`}

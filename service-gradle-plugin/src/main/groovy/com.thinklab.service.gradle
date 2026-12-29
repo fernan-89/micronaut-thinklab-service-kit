@@ -1,0 +1,161 @@
+import com.thinklab.gradle.Kit
+
+// The build of a service of the platform (ADR-015). A service adds only what is its own: its version and its dependencies.
+
+plugins {
+    id 'io.micronaut.application'
+    id 'io.micronaut.aot'
+    id 'jacoco'
+}
+
+group = 'com.thinklab'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+application {
+    mainClass = 'com.thinklab.Application'
+}
+
+repositories {
+    mavenLocal()
+    mavenCentral()
+    maven {
+        // CI resolves the shared kit from GitHub Packages (kit ADR-001).
+        url = uri('https://maven.pkg.github.com/fernan-89/micronaut-thinklab-service-kit')
+        credentials {
+            username = System.getenv('GITHUB_ACTOR')
+            password = System.getenv('GITHUB_TOKEN')
+        }
+        content {
+            includeGroup 'com.thinklab'
+        }
+    }
+}
+
+dependencies {
+    implementation         Kit.coordinates()
+
+    // Lombok has to come before the processors of Micronaut.
+    annotationProcessor    'org.projectlombok:lombok:1.18.36'
+    compileOnly            'org.projectlombok:lombok:1.18.36'
+    annotationProcessor    'io.micronaut:micronaut-http-validation'
+    annotationProcessor    'io.micronaut.serde:micronaut-serde-processor'
+    annotationProcessor    'io.micronaut.validation:micronaut-validation-processor'
+    annotationProcessor    'io.micronaut.openapi:micronaut-openapi'
+
+    implementation         'io.micronaut:micronaut-management'
+    implementation         'io.micronaut.micrometer:micronaut-micrometer-core'
+    implementation         'io.micronaut.micrometer:micronaut-micrometer-registry-prometheus'
+    implementation         'io.micronaut:micronaut-http-client'
+    implementation         'io.micronaut.serde:micronaut-serde-jackson'
+    implementation         'io.micronaut.validation:micronaut-validation'
+    implementation         'io.swagger.core.v3:swagger-annotations'
+    implementation         'jakarta.validation:jakarta.validation-api'
+    implementation         'io.projectreactor:reactor-core'
+    runtimeOnly            'ch.qos.logback:logback-classic'
+    runtimeOnly            'org.yaml:snakeyaml'
+
+    testImplementation     testFixtures(Kit.coordinates())
+    testImplementation     'io.micronaut.test:micronaut-test-junit5'
+    testImplementation     'org.junit.jupiter:junit-jupiter-api'
+    testImplementation     'org.junit.jupiter:junit-jupiter-params'
+    testRuntimeOnly        'org.junit.jupiter:junit-jupiter-engine'
+    testImplementation     'io.projectreactor:reactor-test'
+    testImplementation     'org.mockito:mockito-core'
+    testImplementation     'org.mockito:mockito-junit-jupiter'
+    testRuntimeOnly        'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs << '-parameters' << '-Xlint:unchecked' << '-Xlint:deprecation'
+    options.fork = true
+    options.forkOptions.jvmArgs << '-Dmicronaut.openapi.views.spec=swagger-ui.enabled=true,swagger-ui.theme=flattop'
+}
+
+tasks.withType(AbstractArchiveTask).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    failFast = true
+    systemProperty 'net.bytebuddy.experimental', 'true'
+    maxParallelForks = (Runtime.runtime.availableProcessors().intdiv(2) ?: 1)
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        exceptionFormat = 'full'
+    }
+}
+
+graalvmNative {
+    toolchainDetection = false
+    binaries {
+        all {
+            buildArgs.add('-H:+SharedArenaSupport')
+        }
+    }
+}
+
+micronaut {
+    version '4.4.2'
+    runtime 'netty'
+    testRuntime 'junit5'
+
+    processing {
+        incremental true
+        annotations 'com.thinklab.*'
+    }
+
+    aot {
+        optimizeServiceLoading = true
+        convertYamlToJava      = false
+        precomputeOperations   = true
+        cacheEnvironment       = true
+        optimizeClassLoading   = true
+        deduceEnvironment      = true
+        optimizeNetty          = true
+        replaceLogbackXml      = false
+    }
+}
+
+// Every line and every branch of a service is tested, except its main and what the compiler generates.
+jacoco {
+    toolVersion = '0.8.12'
+}
+
+tasks.named('jacocoTestReport') {
+    dependsOn tasks.named('test')
+    reports {
+        xml.required = true
+        html.required = true
+        csv.required = true
+    }
+    classDirectories.setFrom(files(classDirectories.files.collect {
+        fileTree(dir: it, exclude: ['**/$*', '**/*$Definition*', '**/*$Introspection*', '**/*$Intercepted*', '**/Application.class'])
+    }))
+}
+
+tasks.named('test') {
+    finalizedBy tasks.named('jacocoTestReport')
+}
+
+tasks.named('jacocoTestCoverageVerification') {
+    dependsOn tasks.named('test')
+    violationRules {
+        rule {
+            limit { counter = 'LINE';   value = 'COVEREDRATIO'; minimum = 1.00 }
+            limit { counter = 'BRANCH'; value = 'COVEREDRATIO'; minimum = 1.00 }
+        }
+    }
+    classDirectories.setFrom(tasks.named('jacocoTestReport').get().classDirectories)
+}
+
+tasks.named('check') {
+    dependsOn tasks.named('jacocoTestCoverageVerification')
+}

@@ -28,7 +28,7 @@ dependencies {
     api                 'io.micronaut:micronaut-management'
     api                 'io.micronaut:micronaut-http-client'
     api                 'io.projectreactor:reactor-core'
-    api                 'com.nimbusds:nimbus-jose-jwt:9.40'
+    api                 'com.nimbusds:nimbus-jose-jwt:10.0.2'
     compileOnly         'io.micronaut.mongodb:micronaut-mongo-reactive'
     compileOnly         'org.mongodb:mongodb-driver-reactivestreams'
     compileOnly         'io.nats:jnats:2.26.3'

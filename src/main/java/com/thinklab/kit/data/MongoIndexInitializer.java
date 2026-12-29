@@ -54,19 +54,22 @@ import java.util.Objects;
 public class MongoIndexInitializer implements ApplicationEventListener<StartupEvent> {
 
     private static final Logger log = LoggerFactory.getLogger(MongoIndexInitializer.class);
-    private static final Duration TIMEOUT = Duration.ofSeconds(30);
+    /** Longer than the driver's own 30 seconds to find a server, so its answer normally comes first. */
+    private static final Duration TIMEOUT = Duration.ofSeconds(35);
 
     private final MongoClient mongoClient;
     private final String database;
     private final Collection<BeanIntrospection<Object>> entities;
+    private final Duration timeout;
 
     @Inject
     public MongoIndexInitializer(MongoClient mongoClient, @Property(name = "mongodb.uri") String mongoUri) {
-        this(mongoClient, mongoUri, BeanIntrospector.SHARED.findIntrospections(MappedEntity.class));
+        this(mongoClient, mongoUri, BeanIntrospector.SHARED.findIntrospections(MappedEntity.class), TIMEOUT);
     }
 
-    /** Test seam: the entity introspections to scan. */
-    MongoIndexInitializer(MongoClient mongoClient, String mongoUri, Collection<BeanIntrospection<Object>> entities) {
+    /** Test seam: the entity introspections to scan and how long one index may take. */
+    MongoIndexInitializer(MongoClient mongoClient, String mongoUri, Collection<BeanIntrospection<Object>> entities, Duration timeout) {
+        this.timeout = timeout;
         this.mongoClient = Objects.requireNonNull(mongoClient, "Infrastructure constraint violated: MongoClient cannot be null.");
         this.database = new ConnectionString(Objects.requireNonNull(mongoUri, "Infrastructure constraint violated: mongodb.uri cannot be null.")).getDatabase();
         this.entities = Objects.requireNonNull(entities, "Infrastructure constraint violated: entities cannot be null.");
@@ -95,7 +98,8 @@ public class MongoIndexInitializer implements ApplicationEventListener<StartupEv
                 .orElseGet(() -> entity.getBeanType().getSimpleName());
         try {
             String created = Mono.from(mongoClient.getDatabase(database).getCollection(collection).createIndex(keys, options))
-                    .block(TIMEOUT);
+                    .timeout(timeout, Mono.error(() -> new MongoTimeoutException("No answer within " + timeout + ".")))
+                    .block();
             log.info("[MONGO_INDEXES] Ensured index [{}] {} on [{}.{}]", created, keys.toJson(), database, collection);
         } catch (MongoTimeoutException e) {
             throw e;

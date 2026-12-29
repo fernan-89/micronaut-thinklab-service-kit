@@ -24,6 +24,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import reactor.core.publisher.Mono;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 
@@ -80,7 +81,7 @@ class MongoIndexInitializerTest {
     }
 
     private MongoIndexInitializer initializer(BeanIntrospection<Object>... entities) {
-        return new MongoIndexInitializer(mongoClient, URI, List.of(entities));
+        return new MongoIndexInitializer(mongoClient, URI, List.of(entities), Duration.ofMillis(50));
     }
 
     private Bson onlyKeys() {
@@ -173,13 +174,23 @@ class MongoIndexInitializerTest {
     }
 
     @Test
+    @DisplayName("a server that never answers is waited for once, not once per index")
+    void silentServerStopsTheAttempt() {
+        when(collection.createIndex(any(Bson.class), any(IndexOptions.class))).thenReturn(Mono.never());
+
+        initializer(entity(Optional.of("widgets"), List.of(index("a"), index("b")))).onApplicationEvent(startup);
+
+        verify(collection, times(1)).createIndex(any(Bson.class), any(IndexOptions.class));
+    }
+
+    @Test
     @DisplayName("constructor and event guards")
     void guards() {
         List<BeanIntrospection<Object>> none = List.of();
-        assertThrows(NullPointerException.class, () -> new MongoIndexInitializer(null, URI, none));
-        assertThrows(NullPointerException.class, () -> new MongoIndexInitializer(mongoClient, null, none));
-        assertThrows(NullPointerException.class, () -> new MongoIndexInitializer(mongoClient, URI, null));
-        assertThrows(NullPointerException.class, () -> new MongoIndexInitializer(mongoClient, URI, none).onApplicationEvent(null));
+        assertThrows(NullPointerException.class, () -> new MongoIndexInitializer(null, URI, none, Duration.ZERO));
+        assertThrows(NullPointerException.class, () -> new MongoIndexInitializer(mongoClient, null, none, Duration.ZERO));
+        assertThrows(NullPointerException.class, () -> new MongoIndexInitializer(mongoClient, URI, null, Duration.ZERO));
+        assertThrows(NullPointerException.class, () -> new MongoIndexInitializer(mongoClient, URI, none, Duration.ZERO).onApplicationEvent(null));
     }
 
     @Test

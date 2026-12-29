@@ -16,6 +16,7 @@ classes, with drift already observed) so it is written, tested and fixed **once*
 | `com.thinklab.kit.health` | `ApplicationShutdownObserver` | Structured teardown telemetry |
 | `com.thinklab.kit.data` | `ServiceDatabase` / `MongoFailures` | The service's own database for adapters that use the driver; which failure is a duplicate key |
 | `com.thinklab.kit.data` | `DeclaredIndexes` / `DeclaredIndexInitializer` | The indexes of a collection, declared as a bean and created at startup |
+| `com.thinklab.kit.promises` | `Promise` / `PromiseResponse` / `PromiseSelection` | The answer of `promises/retrieve`, the same in every registry (platform ADR-001) |
 | `com.thinklab.kit.events` | `OutboxStore` / `OutboxMongoStore` | Transactional-outbox storage (generic, Mongo-backed) |
 | `com.thinklab.kit.events` | `EventPublisher` / `NatsEventPublisher` | Publishes a relayed event to NATS JetStream |
 | `com.thinklab.kit.events` | `OutboxRelay` / `NatsStreamInitializer` | Scheduled outbox-to-broker relay; idempotent stream bootstrap |

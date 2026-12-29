@@ -12,7 +12,7 @@ group = 'com.thinklab'
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
+        languageVersion = JavaLanguageVersion.of(25)
     }
 }
 
@@ -40,8 +40,8 @@ dependencies {
     implementation         Kit.coordinates()
 
     // Lombok has to come before the processors of Micronaut.
-    annotationProcessor    'org.projectlombok:lombok:1.18.36'
-    compileOnly            'org.projectlombok:lombok:1.18.36'
+    annotationProcessor    'org.projectlombok:lombok:1.18.42'
+    compileOnly            'org.projectlombok:lombok:1.18.42'
     annotationProcessor    'io.micronaut:micronaut-http-validation'
     annotationProcessor    'io.micronaut.serde:micronaut-serde-processor'
     annotationProcessor    'io.micronaut.validation:micronaut-validation-processor'
@@ -103,7 +103,7 @@ graalvmNative {
 }
 
 micronaut {
-    version '4.10.28'
+    version '5.2.11'
     runtime 'netty'
     testRuntime 'junit5'
 
@@ -126,7 +126,7 @@ micronaut {
 
 // Every line and every branch of a service is tested, except its main and what the compiler generates.
 jacoco {
-    toolVersion = '0.8.12'
+    toolVersion = '0.8.14'
 }
 
 tasks.named('jacocoTestReport') {

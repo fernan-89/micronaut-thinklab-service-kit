@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [master]
+    branches: [master, trial/micronaut-5]
   pull_request:
 
 permissions:
@@ -23,12 +23,12 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
       - uses: gradle/actions/setup-gradle@v6
       # Unit tests + 100% coverage gate + integration tests (Testcontainers: MongoDB replica set and
       # NATS JetStream). GitHub-hosted runners provide the Docker daemon the integration suite needs.
       - name: Build and test
-        run: ./gradlew clean check --console=plain
+        run: ./gradlew clean check --continue --console=plain
       # What the release job will publish, built here: a publication that is broken must not wait for the release to show.
       - name: Build what is published
         run: ./gradlew publishToMavenLocal --console=plain
@@ -71,7 +71,7 @@ jobs:
         if: steps.version.outputs.released == 'false'
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
       - uses: gradle/actions/setup-gradle@v6
         if: steps.version.outputs.released == 'false'
       - name: Publish to GitHub Packages

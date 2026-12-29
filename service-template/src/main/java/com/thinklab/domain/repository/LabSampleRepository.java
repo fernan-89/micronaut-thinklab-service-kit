@@ -3,7 +3,8 @@ package com.thinklab.domain.repository;
 import com.thinklab.domain.model.LabSample;
 import com.thinklab.domain.model.LabSample.AuditEntry;
 import com.thinklab.domain.model.LabSample.Status;
-import reactor.core.publisher.Flux;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import reactor.core.publisher.Mono;
 
 import java.util.UUID;
@@ -16,8 +17,8 @@ public interface LabSampleRepository {
 
     Mono<LabSample> findById(UUID id, UUID organisationId);
 
-    /** Oldest first; every status when {@code status} is null. */
-    Flux<LabSample> findAll(UUID organisationId, Status status);
+    /** One part of the list, newest first and without the trail of each one; every status when {@code status} is null. */
+    Mono<Page<LabSample>> findAll(UUID organisationId, Status status, PageRequest part);
 
     /**
      * Guarded write: it applies only if the stored status is still the one the change started from, the {@code fromStatus} of the entry. Of two

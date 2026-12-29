@@ -128,20 +128,27 @@ class LabSampleRegistryIT implements TestPropertyProvider {
     }
 
     @Test
-    @DisplayName("the list has only what is of the organisation, oldest first, and the status narrows it")
+    @DisplayName("the list has only what is of the organisation, newest first and in parts, and the status narrows it")
     void lists() {
         UUID organisation = UUID.randomUUID();
         UUID first = create(organisation, "First").id();
         create(organisation, "Second");
+        create(organisation, "Third");
         create(UUID.randomUUID(), "Elsewhere");
         control(organisation, first, "deactivate");
 
-        assertEquals(List.of("First", "Second"), names(organisation, ""));
-        assertEquals(List.of("Second"), names(organisation, "?status=ACTIVE"));
+        assertEquals(List.of("Third", "Second", "First"), names(organisation, "/retrieve"));
+        assertEquals(List.of("Third", "Second"), names(organisation, "/retrieve?status=ACTIVE"));
+
+        HttpResponse<?> part = http.toBlocking().exchange(from(organisation, HttpRequest.GET(BASE + "/retrieve?limit=2")), String.class);
+        String next = part.header("Link").replaceAll("^<" + BASE + "|>; rel=\"next\"$", "");
+        create(organisation, "Created meanwhile");
+        assertEquals(List.of("First"), names(organisation, next));
+        assertRefused(HttpStatus.BAD_REQUEST, "ERR-VALIDATION-00400", () -> names(organisation, "/retrieve?cursor=mine"));
     }
 
     private List<String> names(UUID organisation, String query) {
-        return http.toBlocking().retrieve(from(organisation, HttpRequest.GET(BASE + "/retrieve" + query)), Argument.listOf(LabSampleResponse.class))
+        return http.toBlocking().retrieve(from(organisation, HttpRequest.GET(BASE + query)), Argument.listOf(LabSampleResponse.class))
                 .stream().map(LabSampleResponse::name).toList();
     }
 
@@ -166,6 +173,6 @@ class LabSampleRegistryIT implements TestPropertyProvider {
     void indexesExist() {
         List<String> names = Flux.from(database.collection("lab_samples").listIndexes()).map(index -> index.getString("name")).collectList().block();
 
-        assertTrue(names.containsAll(List.of("organisationId_1_name_1", "organisationId_1_createdAt_1")), names.toString());
+        assertTrue(names.containsAll(List.of("organisationId_1_name_1", "organisationId_1_createdAt_-1__id_-1")), names.toString());
     }
 }

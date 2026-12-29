@@ -7,8 +7,9 @@ import com.thinklab.domain.exception.LabSampleNotFoundException;
 import com.thinklab.domain.model.LabSample;
 import com.thinklab.domain.model.LabSample.Status;
 import com.thinklab.domain.repository.LabSampleRepository;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import jakarta.inject.Singleton;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
@@ -28,8 +29,8 @@ public class RetrieveLabSampleUseCase {
         return owned(id, organisationId).map(LabSampleMapper::toResponse);
     }
 
-    public Flux<LabSampleResponse> all(UUID organisationId, Status status) {
-        return repository.findAll(organisationId, status).map(LabSampleMapper::toResponse);
+    public Mono<Page<LabSampleResponse>> all(UUID organisationId, Status status, PageRequest part) {
+        return repository.findAll(organisationId, status, part).map(page -> page.map(LabSampleMapper::toResponse));
     }
 
     public Mono<List<AuditEntryResponse>> auditLog(UUID id, UUID organisationId) {

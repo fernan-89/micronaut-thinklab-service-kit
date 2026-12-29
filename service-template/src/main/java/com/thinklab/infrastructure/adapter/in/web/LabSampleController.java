@@ -7,7 +7,10 @@ import com.thinklab.application.usecase.ChangeLabSampleUseCase;
 import com.thinklab.application.usecase.InitiateLabSampleUseCase;
 import com.thinklab.application.usecase.RetrieveLabSampleUseCase;
 import com.thinklab.domain.model.LabSample.Status;
+import com.thinklab.kit.page.PageRequest;
+import com.thinklab.kit.web.PageResponse;
 import io.micronaut.core.annotation.Nullable;
+import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.annotation.Body;
 import io.micronaut.http.annotation.Controller;
@@ -56,10 +59,11 @@ public class LabSampleController {
         return retrieve.byId(id, tenantId);
     }
 
-    /** Oldest first. */
+    /** Newest first, {@code limit} at a time (100, at most 500); the {@code Link} header has the address of the next part (kit ADR-018). */
     @Get("/retrieve")
-    public Mono<List<LabSampleResponse>> retrieveAll(@Header(TENANT) UUID tenantId, @QueryValue @Nullable Status status) {
-        return retrieve.all(tenantId, status).collectList();
+    public Mono<HttpResponse<List<LabSampleResponse>>> retrieveAll(HttpRequest<?> request, @Header(TENANT) UUID tenantId, @QueryValue @Nullable Status status,
+                                                                @QueryValue @Nullable Integer limit, @QueryValue @Nullable String cursor) {
+        return Mono.defer(() -> retrieve.all(tenantId, status, PageRequest.of(limit, cursor))).map(page -> PageResponse.of(request, page));
     }
 
     @Put("/{id}/update")

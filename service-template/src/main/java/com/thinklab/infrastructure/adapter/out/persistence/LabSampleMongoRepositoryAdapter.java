@@ -1,7 +1,6 @@
 package com.thinklab.infrastructure.adapter.out.persistence;
 
 import com.mongodb.client.model.Filters;
-import com.mongodb.client.model.Sorts;
 import com.mongodb.client.model.Updates;
 import com.mongodb.reactivestreams.client.MongoCollection;
 import com.thinklab.domain.exception.DuplicateLabSampleException;
@@ -11,11 +10,14 @@ import com.thinklab.domain.model.LabSample.AuditEntry;
 import com.thinklab.domain.model.LabSample.Status;
 import com.thinklab.domain.repository.LabSampleRepository;
 import com.thinklab.infrastructure.adapter.out.persistence.LabSampleDocument.AuditEntryDocument;
+import com.thinklab.kit.data.ListOrder;
 import com.thinklab.kit.data.MongoFailures;
+import com.thinklab.kit.data.MongoPages;
 import com.thinklab.kit.data.ServiceDatabase;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PageRequest;
 import jakarta.inject.Singleton;
 import org.bson.conversions.Bson;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.UUID;
@@ -25,6 +27,7 @@ import java.util.UUID;
 public class LabSampleMongoRepositoryAdapter implements LabSampleRepository {
 
     static final String COLLECTION = "lab_samples";
+    static final ListOrder<LabSampleDocument> NEWEST_FIRST = ListOrder.descending("createdAt", LabSampleDocument::createdAt, LabSampleDocument::id);
 
     private final MongoCollection<LabSampleDocument> collection;
 
@@ -45,10 +48,10 @@ public class LabSampleMongoRepositoryAdapter implements LabSampleRepository {
     }
 
     @Override
-    public Flux<LabSample> findAll(UUID organisationId, Status status) {
+    public Mono<Page<LabSample>> findAll(UUID organisationId, Status status, PageRequest part) {
         Bson ofOrganisation = Filters.eq("organisationId", organisationId);
         Bson filter = status == null ? ofOrganisation : Filters.and(ofOrganisation, Filters.eq("status", status.name()));
-        return Flux.from(collection.find(filter).sort(Sorts.ascending("createdAt"))).map(LabSampleDocument::toDomain);
+        return MongoPages.read(collection, filter, NEWEST_FIRST, part, "auditTrail").map(page -> page.map(LabSampleDocument::toDomain));
     }
 
     @Override

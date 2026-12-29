@@ -14,7 +14,14 @@ public interface OutboxStore {
 
     Mono<OutboxEvent> append(OutboxEvent event);
 
+    /** The oldest first, without the ones that were set aside. */
     Flux<OutboxEvent> findUnpublished(int batchSize);
 
     Mono<Void> markPublished(UUID eventId);
+
+    /**
+     * The broker refused this event: one more attempt, and why. {@code park} sets it aside, kept but no longer found by
+     * {@link #findUnpublished} (kit ADR-009).
+     */
+    Mono<Void> markRefused(UUID eventId, String reason, boolean park);
 }

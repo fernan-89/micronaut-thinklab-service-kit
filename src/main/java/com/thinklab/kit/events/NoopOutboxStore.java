@@ -41,4 +41,10 @@ public class NoopOutboxStore implements OutboxStore {
         Objects.requireNonNull(eventId, "Infrastructure constraint violated: eventId cannot be null.");
         return Mono.empty();
     }
+
+    @Override
+    public Mono<Void> markRefused(UUID eventId, String reason, boolean park) {
+        Objects.requireNonNull(eventId, "Infrastructure constraint violated: eventId cannot be null.");
+        return Mono.empty();
+    }
 }

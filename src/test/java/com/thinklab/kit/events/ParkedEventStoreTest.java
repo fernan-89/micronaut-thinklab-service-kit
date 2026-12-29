@@ -2,9 +2,8 @@ package com.thinklab.kit.events;
 
 import com.mongodb.client.model.ReplaceOptions;
 import com.mongodb.client.result.UpdateResult;
-import com.mongodb.reactivestreams.client.MongoClient;
 import com.mongodb.reactivestreams.client.MongoCollection;
-import com.mongodb.reactivestreams.client.MongoDatabase;
+import com.thinklab.kit.data.ServiceDatabase;
 import org.bson.Document;
 import org.bson.conversions.Bson;
 import org.junit.jupiter.api.DisplayName;
@@ -26,17 +25,15 @@ class ParkedEventStoreTest {
     @Test
     @DisplayName("keeps the message whole, with who could not process it and why")
     void park() {
-        MongoClient client = mock(MongoClient.class);
-        MongoDatabase database = mock(MongoDatabase.class);
+        ServiceDatabase database = mock(ServiceDatabase.class);
         MongoCollection<Document> collection = mock(MongoCollection.class);
         ArgumentCaptor<Document> parked = ArgumentCaptor.forClass(Document.class);
         ArgumentCaptor<ReplaceOptions> options = ArgumentCaptor.forClass(ReplaceOptions.class);
-        when(client.getDatabase("events_db")).thenReturn(database);
-        when(database.getCollection("parked_events")).thenReturn(collection);
+        when(database.collection("parked_events")).thenReturn(collection);
         when(collection.replaceOne(any(Bson.class), parked.capture(), options.capture()))
                 .thenReturn(Mono.just(UpdateResult.acknowledged(0, 0L, null)));
 
-        StepVerifier.create(new ParkedEventStore(client, "mongodb://localhost:27017/events_db")
+        StepVerifier.create(new ParkedEventStore(database)
                 .park("worker:42", "worker", "thinklab.x.y", "{}", "a defect")).verifyComplete();
 
         Document document = parked.getValue();

@@ -23,7 +23,7 @@ dead-letter subject" and "a consumer's subscribe side stays local".
    long it lasts: the limit of deliveries is applied by the kit, not by the broker, which could not tell the two apart.
 4. Setting one aside logs one error line, `[EVENTS_PARKED]`, and adds to the counter `thinklab_events_parked_total`.
 5. MongoDB deletes an event 7 days after it was published, the time the stream keeps it too. A second index serves the
-   search of the relay. `OutboxIndexInitializer` creates both, fail-open.
+   search of the relay. `OutboxIndexes` declares both ([ADR-012](012-one-way-to-reach-mongodb-with-the-driver.md)).
 
 ## Consequences
 - One bad event no longer stops the ones after it. Order between events was never promised.

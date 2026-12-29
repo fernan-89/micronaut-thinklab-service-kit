@@ -164,7 +164,8 @@ tasks.named('jacocoTestReport') {
     classDirectories.setFrom(files(classDirectories.files.collect {
         // NatsConnectionFactory is a bootstrap-only class (real Nats.connect(url) needs a live broker) —
         // same exclusion rationale every service already applies to its own Application.class.
-        fileTree(dir: it, exclude: ['**/$*', '**/*$Definition*', '**/*$Introspection*', '**/*$Intercepted*', '**/NatsConnectionFactory.class'])
+        // ServiceLauncher is that Application.class now: it only comes back when a service stops.
+        fileTree(dir: it, exclude: ['**/$*', '**/*$Definition*', '**/*$Introspection*', '**/*$Intercepted*', '**/NatsConnectionFactory.class', '**/ServiceLauncher.class'])
     }))
 }
 

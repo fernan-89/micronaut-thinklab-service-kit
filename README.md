@@ -49,7 +49,8 @@ repositories {
 dependencies { implementation 'com.thinklab:micronaut-thinklab-service-kit:0.8.0' }
 ```
 
-and in `Application.main`: `com.thinklab.kit.telemetry.ReactorMdcBridge.register();`.
+and the whole `main` of the service: `ServiceLauncher.run(Application.class, args);`. The section Build of a service has the plugin
+that brings this dependency and everything else a service needs.
 
 ## Build and test
 

@@ -73,6 +73,16 @@ Bump `version` in `build.gradle` in the PR. When it merges, CI publishes that ve
 and creates the `v<version>` tag and GitHub release. A merge that does not change the version publishes
 nothing. Do not push `v*` tags by hand.
 
+Once a version is released, `scripts/raise-kit.sh` raises the services to it: the version in `build.gradle` and in the CI, and nothing
+else. Alone it only changes the files; with `--pull-requests` it opens one draft pull request in each service. It leaves alone a service
+with changes that were not committed, and refuses a version that is not released. A version that asks for code to change still needs it
+written by hand: the CI of each pull request says which ones.
+
+```bash
+scripts/raise-kit.sh --pull-requests                                  # every service next to the kit
+scripts/raise-kit.sh --pull-requests micronaut-it-ipam-service        # one
+```
+
 ## Build of a service (0.8.0)
 
 The whole build of a service with a database ([ADR-015](docs/adr/015-one-build-and-one-ci-for-every-service.md)); one without uses

@@ -16,7 +16,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 
@@ -59,14 +58,12 @@ class ExternalEndpointsHealthIndicatorTest {
     }
 
     @Test
-    @DisplayName("no configured endpoints reports UP with the resolved runtime context")
+    @DisplayName("no configured endpoints reports UP, and does not say where the service runs")
     void noEndpointsIsUp() {
         HealthResult result = resultOf(new ExternalEndpointsHealthIndicator(null));
 
         assertEquals(HealthStatus.UP, result.getStatus());
-        Map<?, ?> details = (Map<?, ?>) result.getDetails();
-        assertNotNull(details.get("resolvedEnvironment"));
-        assertNotNull(details.get("resolvedHostname"));
+        assertEquals(Map.of("message", "No external endpoints configured for telemetry."), result.getDetails());
     }
 
     @Test
@@ -81,11 +78,11 @@ class ExternalEndpointsHealthIndicatorTest {
         HealthResult result = resultOf(new ExternalEndpointsHealthIndicator(Map.of("dep", baseUrl + "/up")));
 
         assertEquals(HealthStatus.UP, result.getStatus());
-        assertEquals("UP", ((Map<?, ?>) result.getDetails()).get("dep"));
+        assertEquals(Map.of("dep", "UP"), result.getDetails(), "nothing about the machine: the route is public");
     }
 
     @Test
-    @DisplayName("an endpoint answering 5xx turns the aggregate DOWN with the HTTP status in the detail")
+    @DisplayName("an endpoint answering 5xx degrades the service, with the HTTP status in the detail")
     void serverErrorIsDown() {
         Map<String, String> endpoints = new LinkedHashMap<>();
         endpoints.put("good", baseUrl + "/up");
@@ -93,20 +90,20 @@ class ExternalEndpointsHealthIndicatorTest {
 
         HealthResult result = resultOf(new ExternalEndpointsHealthIndicator(endpoints));
 
-        assertEquals(HealthStatus.DOWN, result.getStatus());
+        assertEquals(ExternalEndpointsHealthIndicator.DEGRADED, result.getStatus());
         Map<?, ?> details = (Map<?, ?>) result.getDetails();
         assertEquals("UP", details.get("good"));
         assertEquals("DOWN (HTTP 500)", details.get("bad"));
     }
 
     @Test
-    @DisplayName("an unreachable endpoint turns the aggregate DOWN instead of failing the probe")
+    @DisplayName("an unreachable endpoint degrades the service instead of failing the probe")
     void unreachableIsDown() {
         server.stop(0);
 
         HealthResult result = resultOf(new ExternalEndpointsHealthIndicator(Map.of("gone", baseUrl + "/up")));
 
-        assertEquals(HealthStatus.DOWN, result.getStatus());
+        assertEquals(ExternalEndpointsHealthIndicator.DEGRADED, result.getStatus());
         assertEquals("DOWN (unreachable)", ((Map<?, ?>) result.getDetails()).get("gone"));
     }
 
@@ -115,7 +112,7 @@ class ExternalEndpointsHealthIndicatorTest {
     void invalidAddressIsDown() {
         HealthResult result = resultOf(new ExternalEndpointsHealthIndicator(Map.of("typo", "not a url", "good", baseUrl + "/up")));
 
-        assertEquals(HealthStatus.DOWN, result.getStatus());
+        assertEquals(ExternalEndpointsHealthIndicator.DEGRADED, result.getStatus());
         assertEquals("DOWN (unreachable)", ((Map<?, ?>) result.getDetails()).get("typo"));
         assertEquals("UP", ((Map<?, ?>) result.getDetails()).get("good"));
     }

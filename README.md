@@ -10,11 +10,13 @@ classes, with drift already observed) so it is written, tested and fixed **once*
 |---|---|---|
 | `com.thinklab.kit.telemetry` | `TraceIdFilter` | W3C `traceparent` extraction, PII-safe client IP, MDC population, async reverse DNS |
 | `com.thinklab.kit.telemetry` | `ReactorMdcBridge` | Reactor hook that carries the MDC across thread hops (`register()` from `main`) |
-| `com.thinklab.kit.health` | `ExternalEndpointsHealthIndicator` | Startup warm-up and readiness probe of `warmup.endpoints.*` dependencies |
+| `com.thinklab.kit.health` | `ExternalEndpointsHealthIndicator` | Startup warm-up of the `warmup.endpoints.*` dependencies; a missing one shows as `DEGRADED`, never `DOWN` |
+| `com.thinklab.kit.health` | `DiscreetHealthAggregator` | Keeps the reason of a failed check in the log: the health routes are public |
 | `com.thinklab.kit.health` | `MongoWarmupObserver` | Startup SDAM warm-up with progressive back-off and fail-fast shutdown |
 | `com.thinklab.kit.health` | `ApplicationShutdownObserver` | Structured teardown telemetry |
 | `com.thinklab.kit.data` | `ServiceDatabase` / `MongoFailures` | The service's own database for adapters that use the driver; which failure is a duplicate key |
 | `com.thinklab.kit.data` | `DeclaredIndexes` / `DeclaredIndexInitializer` | The indexes of a collection, declared as a bean and created at startup |
+| `com.thinklab.kit.promises` | `Promise` / `PromiseResponse` / `PromiseSelection` | The answer of `promises/retrieve`, the same in every registry (platform ADR-001) |
 | `com.thinklab.kit.events` | `OutboxStore` / `OutboxMongoStore` | Transactional-outbox storage (generic, Mongo-backed) |
 | `com.thinklab.kit.events` | `EventPublisher` / `NatsEventPublisher` | Publishes a relayed event to NATS JetStream |
 | `com.thinklab.kit.events` | `OutboxRelay` / `NatsStreamInitializer` | Scheduled outbox-to-broker relay; idempotent stream bootstrap |
@@ -26,7 +28,7 @@ classes, with drift already observed) so it is written, tested and fixed **once*
 | `com.thinklab.kit.hash` | `HashServiceAdapter` | Sovereign ids and hashes from the Hash Token Registry |
 | `com.thinklab.kit.time` | `ClockConfig` | The UTC `Clock` bean |
 
-Beans are discovered automatically (`@Singleton` / `@Filter`); the two health classes are disabled in the
+Beans are discovered automatically (`@Singleton` / `@Filter`); the warm-up health classes are disabled in the
 `test` environment. `MongoWarmupObserver` needs `mongodb.uri` and a reactive `MongoClient` bean, so the
 kit declares the Mongo driver `compileOnly` and each service supplies it.
 
@@ -74,9 +76,17 @@ looked up by `kid`) required outside `thinklab.security.public-paths`, role-base
 (`Role`), and `X-Tenant-Id` / `X-Executor` / `X-Role` derived from the token (a conflicting tenant header is
 403; `SERVICE` tokens act for any tenant). `Role` is deliberately coarse (method-based only): `VIEWER` reads,
 `OPERATOR`/`REQUESTER` read and write but never delete, `ADMIN`/`SERVICE` do everything. `REQUESTER` (Journey 6,
-self-service ticket filing) gets the same method envelope as `OPERATOR` on purpose - resource-level scoping
-("only see your own tickets, never internal notes") is each owning service's job, comparing the token-derived
-`X-Executor` against the resource's own requester id, not this enum's.
+self-service ticket filing) is refused everywhere except on the routes the service lists (0.8.0,
+[ADR-011](docs/adr/011-a-requester-only-reaches-what-a-service-lists.md)); seeing only one's own tickets is still each owning
+service's job, comparing the token-derived `X-Executor` against the resource's own requester id.
+
+```yaml
+thinklab:
+  security:
+    requester-routes:
+      - GET /it-knowledge-base/v1/*/retrieve
+      - POST /it-service-request/v1/initiate
+```
 
 The trust model is asymmetric: only the token **issuer** (the authentication service) holds a private key and
 uses `JwtSigner` to mint tokens; every other service only **verifies**, with `JwtVerifier` and `KeyProvider`
@@ -84,7 +94,8 @@ resolving public keys from a static `thinklab.security.public-key` or fetched la
 `thinklab.security.jwks-url`. `LocalKeyStore` is the issuer's own EC P-256 key
 (`thinklab.security.private-key`, a JWK; an ephemeral key is generated when unset — development only).
 `RevocationList` + `RevocationPoller` (`thinklab.security.revocation-url`) let a session be revoked before its
-access token would otherwise expire. `ServiceTokenClientFilter` attaches a service-to-service token obtained
+access token would otherwise expire. `ServiceTokenClientFilter` attaches a service-to-service token to every
+call between services (0.8.0: it names the clients one by one, [ADR-010](docs/adr/010-a-service-token-on-every-internal-call.md)), obtained
 through `ServiceTokenProvider`; the default `ClientCredentialsTokenProvider` calls the issuer's
 `thinklab.security.token-url` (client id/secret), while the issuer itself replaces that bean with a local
 signer (see the authentication service's `LocalServiceTokenProvider`). Errors: `ERR-AUTH-00401` /

@@ -16,8 +16,9 @@ import java.util.Objects;
 
 /**
  * OAuth2-style client-credentials flow against the issuer's service-token endpoint. The token is cached and renewed
- * shortly before it expires; when that renewal fails, the token in hand is used for as long as it is valid. The authentication service replaces this bean with a local implementation, because it
- * can sign its own service tokens without a network hop.
+ * shortly before it expires; when that renewal fails, the token in hand is used for as long as it is valid. The
+ * authentication service replaces this bean with a local implementation, because it can sign its own service tokens
+ * without a network hop.
  */
 @Singleton
 @Requires(property = "thinklab.security.enabled", value = "true")

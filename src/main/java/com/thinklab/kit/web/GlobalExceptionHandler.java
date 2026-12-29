@@ -32,6 +32,8 @@ import java.util.regex.Pattern;
  * does not end in an HTTP error status answers 409, because a business rule that refuses a well-formed request is a
  * conflict with the current state (ADR-019 of the services).
  *
+ * <p>Every answer carries the {@code trace_id} its log lines have, so a caller who reports it leads to the cause.
+ *
  * <p>{@code @Secondary}: a service that still has its own catch-all handler keeps it, so the kit can be adopted
  * before the copy is deleted.
  */
@@ -66,38 +68,39 @@ public class GlobalExceptionHandler implements ExceptionHandler<Throwable, HttpR
         Objects.requireNonNull(request, "HTTP request context cannot be null.");
         Objects.requireNonNull(exception, "Caught exception cannot be null.");
 
-        MDC.put(MDC_TRACE_KEY, traceIdOf(request));
+        String traceId = traceIdOf(request);
+        MDC.put(MDC_TRACE_KEY, traceId);
         try {
-            return answer(request.getPath(), exception);
+            return answer(request.getPath(), traceId, exception);
         } finally {
             MDC.remove(MDC_TRACE_KEY);
         }
     }
 
-    private HttpResponse<Map<String, Object>> answer(String path, Throwable exception) {
+    private HttpResponse<Map<String, Object>> answer(String path, String traceId, Throwable exception) {
         if (exception instanceof BusinessException business) {
             log.info("[ACTION: GLOBAL_EXCEPTION_HANDLER] [PATH: {}] [CODE: {}] - Business rule violation intercepted: {}",
                     path, business.getErrorCode(), business.getMessage());
-            return businessProblem(business, path);
+            return businessProblem(business, path, traceId);
         }
         if (exception instanceof ConstraintViolationException constraint) {
             log.warn("[ACTION: GLOBAL_EXCEPTION_HANDLER] [PATH: {}] - JSR-380 input validation failure intercepted: {}",
                     path, constraint.getMessage());
-            return validationProblem(constraint.getMessage(), path);
+            return validationProblem(constraint.getMessage(), path, traceId);
         }
         if (exception instanceof DateTimeParseException) {
             // The text that could not be read is never repeated, to the caller or in the log: a person or a tool typed it.
             log.warn("[ACTION: GLOBAL_EXCEPTION_HANDLER] [PATH: {}] - A date or a moment that could not be read was intercepted.", path);
-            return validationProblem(DATE_MESSAGE, path);
+            return validationProblem(DATE_MESSAGE, path, traceId);
         }
         if (exception instanceof IllegalArgumentException illegalArgument) {
             String message = describe(illegalArgument);
             log.warn("[ACTION: GLOBAL_EXCEPTION_HANDLER] [PATH: {}] - Malformed input intercepted: {}", path, message);
-            return validationProblem(message, path);
+            return validationProblem(message, path, traceId);
         }
         log.error("[ACTION: GLOBAL_EXCEPTION_HANDLER] [PATH: {}] - CRITICAL: Unhandled technical failure encountered in pipeline: {}",
                 path, exception.getMessage(), exception);
-        return technicalProblem(path);
+        return technicalProblem(path, traceId);
     }
 
     @SuppressWarnings("rawtypes")
@@ -142,9 +145,9 @@ public class GlobalExceptionHandler implements ExceptionHandler<Throwable, HttpR
         }
     }
 
-    private HttpResponse<Map<String, Object>> businessProblem(BusinessException exception, String path) {
+    private HttpResponse<Map<String, Object>> businessProblem(BusinessException exception, String path, String traceId) {
         HttpStatus status = statusOf(exception.getErrorCode());
-        Map<String, Object> problem = problem(exception.getErrorCode(), status, exception.getMessage(), path);
+        Map<String, Object> problem = problem(exception.getErrorCode(), status, exception.getMessage(), path, traceId);
         extensions.forEach(extension -> membersOf(extension, exception).forEach(problem::putIfAbsent));
         return HttpResponse.<Map<String, Object>>status(status).body(problem);
     }
@@ -161,18 +164,18 @@ public class GlobalExceptionHandler implements ExceptionHandler<Throwable, HttpR
         }
     }
 
-    private static HttpResponse<Map<String, Object>> validationProblem(String message, String path) {
+    private static HttpResponse<Map<String, Object>> validationProblem(String message, String path, String traceId) {
         return HttpResponse.badRequest(problem("ERR-VALIDATION-00400", HttpStatus.BAD_REQUEST,
-                "The request failed structural validation constraints: " + message, path));
+                "The request failed structural validation constraints: " + message, path, traceId));
     }
 
     /** Takes no exception on purpose: its message can hold an address or a query, so only the log gets it. */
-    private static HttpResponse<Map<String, Object>> technicalProblem(String path) {
+    private static HttpResponse<Map<String, Object>> technicalProblem(String path, String traceId) {
         return HttpResponse.serverError(problem("ERR-INTERNAL-00500", HttpStatus.INTERNAL_SERVER_ERROR,
-                "An unexpected technical failure occurred within the processing pipeline.", path));
+                "An unexpected technical failure occurred within the processing pipeline.", path, traceId));
     }
 
-    private static Map<String, Object> problem(String code, HttpStatus status, String detail, String path) {
+    private static Map<String, Object> problem(String code, HttpStatus status, String detail, String path, String traceId) {
         Map<String, Object> problem = new LinkedHashMap<>();
         problem.put("type", PROBLEM_TYPE_BASE_URI + code.toLowerCase(Locale.ROOT).replace('_', '-'));
         problem.put("title", status.getReason());
@@ -181,6 +184,7 @@ public class GlobalExceptionHandler implements ExceptionHandler<Throwable, HttpR
         problem.put("detail", detail);
         problem.put("instance", path);
         problem.put("timestamp", Instant.now().toString());
+        problem.put("trace_id", traceId);
         return problem;
     }
 }

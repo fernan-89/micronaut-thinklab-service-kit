@@ -42,8 +42,10 @@ specific to a service; it was a convention written down 36 times. The rest had d
    the message of an `IllegalArgumentException` is repeated only when ThinkLab's own code (`com.thinklab.*`) threw it. The
    JDK's and the libraries' messages carry the refused value or details of their own, so they become "A value is not in
    the format it must have."
-9. A `ProblemExtension` that fails loses its members; the answer to the business rule stands.
-10. An answer with no body from the Hash Token Registry is a failure. Before, it ended the use case without an error and
+9. **Every error answer carries `trace_id`**, the same one its log lines have, in the kit's handlers and in the 401 and 403 of
+   `SecurityFilter`. With the cause out of the answer, it is what leads from a caller's report to the log.
+10. A `ProblemExtension` that fails loses its members; the answer to the business rule stands.
+11. An answer with no body from the Hash Token Registry is a failure. Before, it ended the use case without an error and
     without creating anything.
 
 ## Consequences

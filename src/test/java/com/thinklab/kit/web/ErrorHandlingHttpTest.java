@@ -148,6 +148,10 @@ class ErrorHandlingHttpTest {
             Map<String, Object> broken = failure(client, HttpRequest.GET("/lab/broken"), HttpStatus.INTERNAL_SERVER_ERROR);
             assertEquals("ERR-INTERNAL-00500", broken.get("error_code"));
             assertFalse(broken.toString().contains("10.0.0.5"), broken::toString);
+
+            Map<String, Object> traced = failure(client, HttpRequest.GET("/lab/broken")
+                    .header("traceparent", "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"), HttpStatus.INTERNAL_SERVER_ERROR);
+            assertEquals("4bf92f3577b34da6a3ce929d0e0e4736", traced.get("trace_id"));
         }
     }
 

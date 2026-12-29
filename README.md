@@ -142,7 +142,7 @@ caller after `micronaut.application.name`. The handlers and the `Clock` are `@Se
 kind wins, so the kit can be adopted before the service's copies are deleted. The error handlers need
 `micronaut-validation` in the service.
 
-A 500 never says what failed: the log does, under the trace id of the request. In a 400, only the messages of ThinkLab's own
+Every error answer carries the `trace_id` of the request. A 500 never says what failed: the log does, under that id. In a 400, only the messages of ThinkLab's own
 `IllegalArgumentException`s are repeated to the caller.
 
 ## Versioning

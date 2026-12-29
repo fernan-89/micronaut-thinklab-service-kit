@@ -108,9 +108,11 @@ class SecurityFilterIntegrationTest {
         assertEquals(HttpStatus.UNAUTHORIZED, statusOf(HttpRequest.GET("/whoami").header("Authorization", "Basic abc")));
 
         HttpClientResponseException ex = assertThrows(HttpClientResponseException.class,
-                () -> client.toBlocking().exchange(HttpRequest.GET("/whoami").bearerAuth("garbage")));
+                () -> client.toBlocking().exchange(HttpRequest.GET("/whoami").bearerAuth("garbage")
+                        .header("traceparent", "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")));
         assertEquals("Bearer", ex.getResponse().getHeaders().get("WWW-Authenticate"));
         assertEquals("ERR-AUTH-00401", ex.getResponse().getBody(Map.class).map(m -> m.get("error_code")).orElse(null));
+        assertEquals("4bf92f3577b34da6a3ce929d0e0e4736", ex.getResponse().getBody(Map.class).map(m -> m.get("trace_id")).orElse(null));
     }
 
     @Test

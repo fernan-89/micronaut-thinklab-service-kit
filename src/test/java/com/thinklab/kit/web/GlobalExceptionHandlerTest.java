@@ -47,8 +47,8 @@ class GlobalExceptionHandlerTest {
     private static Map<String, Object> assertProblem(HttpResponse<Map<String, Object>> response, HttpStatus status, String code) {
         assertEquals(status, response.getStatus());
         Map<String, Object> body = response.body();
-        assertEquals(List.of("type", "title", "status", "error_code", "detail", "instance", "timestamp"),
-                body.keySet().stream().limit(7).toList());
+        assertEquals(List.of("type", "title", "status", "error_code", "detail", "instance", "timestamp", "trace_id"),
+                body.keySet().stream().limit(8).toList());
         assertEquals(status.getCode(), body.get("status"));
         assertEquals(status.getReason(), body.get("title"));
         assertEquals(code, body.get("error_code"));
@@ -74,7 +74,7 @@ class GlobalExceptionHandlerTest {
 
         assertEquals("refused", body.get("detail"));
         assertEquals("https://api.thinklab.com/errors/" + code.toLowerCase(), body.get("type"));
-        assertEquals(7, body.size());
+        assertEquals(8, body.size());
     }
 
     @ParameterizedTest
@@ -132,7 +132,7 @@ class GlobalExceptionHandlerTest {
                 HttpStatus.INTERNAL_SERVER_ERROR, "ERR-INTERNAL-00500");
 
         assertEquals("An unexpected technical failure occurred within the processing pipeline.", body.get("detail"));
-        assertEquals(7, body.size());
+        assertEquals(8, body.size());
         assertFalse(body.toString().contains("10.0.0.5"));
         assertFalse(body.toString().contains("IllegalStateException"));
     }
@@ -166,11 +166,11 @@ class GlobalExceptionHandlerTest {
                 HttpStatus.UNPROCESSABLE_ENTITY, "ERR-AST-00422");
 
         assertEquals(List.of("ram"), body.get("violations"));
-        assertEquals(8, body.size());
+        assertEquals(9, body.size());
     }
 
     @Test
-    @DisplayName("the log carries the trace of the request, else of its header, else a new one")
+    @DisplayName("the log and the answer carry the trace of the request, else of its header, else a new one")
     void trace() {
         AtomicReference<String> seen = new AtomicReference<>();
         GlobalExceptionHandler watching = new GlobalExceptionHandler(List.of(exception -> {
@@ -178,8 +178,9 @@ class GlobalExceptionHandlerTest {
             return Map.of();
         }));
 
-        watching.handle(HttpRequest.GET("/").setAttribute("traceId", "from-attribute"), new Refused("ERR-X"));
+        Map<String, Object> body = watching.handle(HttpRequest.GET("/").setAttribute("traceId", "from-attribute"), new Refused("ERR-X")).body();
         assertEquals("from-attribute", seen.get());
+        assertEquals("from-attribute", body.get("trace_id"));
 
         watching.handle(HttpRequest.GET("/").header("X-Trace-Id", "from-header"), new Refused("ERR-X"));
         assertEquals("from-header", seen.get());

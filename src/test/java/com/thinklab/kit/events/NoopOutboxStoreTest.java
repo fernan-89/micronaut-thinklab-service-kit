@@ -33,9 +33,16 @@ class NoopOutboxStoreTest {
     }
 
     @Test
+    @DisplayName("markRefused is a no-op")
+    void markRefused() {
+        StepVerifier.create(store.markRefused(UUID.randomUUID(), "why", true)).verifyComplete();
+    }
+
+    @Test
     @DisplayName("arguments are null-checked")
     void nullGuards() {
         assertThrows(NullPointerException.class, () -> store.append(null));
         assertThrows(NullPointerException.class, () -> store.markPublished(null));
+        assertThrows(NullPointerException.class, () -> store.markRefused(null, "why", true));
     }
 }

@@ -1,13 +1,12 @@
 package com.thinklab.kit.events;
 
-import com.mongodb.ConnectionString;
-import com.mongodb.MongoClientSettings;
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.Sorts;
 import com.mongodb.client.model.Updates;
 import com.mongodb.reactivestreams.client.ClientSession;
 import com.mongodb.reactivestreams.client.MongoClient;
 import com.mongodb.reactivestreams.client.MongoCollection;
+import com.thinklab.kit.data.ServiceDatabase;
 import io.micronaut.context.annotation.Property;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.Introspected;
@@ -15,9 +14,7 @@ import io.micronaut.core.annotation.Nullable;
 import io.micronaut.data.connection.reactive.ReactorConnectionOperations;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
-import org.bson.codecs.configuration.CodecRegistries;
-import org.bson.codecs.configuration.CodecRegistry;
-import org.bson.codecs.pojo.PojoCodecProvider;
+import org.bson.conversions.Bson;
 import org.bson.codecs.pojo.annotations.BsonId;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -38,19 +35,8 @@ import java.util.UUID;
 @Requires(property = "mongodb.uri")
 public class OutboxMongoStore implements OutboxStore {
 
-    /**
-     * The MongoDB driver's default codec registry has no codec for arbitrary POJOs such as
-     * {@link OutboxEventDocument}. Without a {@link PojoCodecProvider} every read/write fails with
-     * {@code CodecConfigurationException} (lesson learned from the Party Reference Data Directory rollout,
-     * repeated in every Mongo adapter since — see {@code AssetMongoRepositoryAdapter}).
-     */
-    private static final CodecRegistry POJO_CODEC_REGISTRY = CodecRegistries.fromRegistries(
-            MongoClientSettings.getDefaultCodecRegistry(),
-            CodecRegistries.fromProviders(PojoCodecProvider.builder().automatic(true).build())
-    );
-
     private final MongoClient mongoClient;
-    private final String database;
+    private final ServiceDatabase database;
     private final String collectionName;
     private final ReactorConnectionOperations<ClientSession> connectionOperations;
 
@@ -59,7 +45,7 @@ public class OutboxMongoStore implements OutboxStore {
                              @Nullable ReactorConnectionOperations<ClientSession> connectionOperations) {
         this.mongoClient = Objects.requireNonNull(mongoClient, "Infrastructure constraint violated: MongoClient cannot be null.");
         Objects.requireNonNull(properties, "Infrastructure constraint violated: EventsProperties cannot be null.");
-        this.database = new ConnectionString(Objects.requireNonNull(mongoUri, "Infrastructure constraint violated: mongodb.uri cannot be null.")).getDatabase();
+        this.database = new ServiceDatabase(mongoClient, Objects.requireNonNull(mongoUri, "Infrastructure constraint violated: mongodb.uri cannot be null."));
         this.collectionName = properties.getOutboxCollection();
         this.connectionOperations = connectionOperations;
     }
@@ -69,9 +55,7 @@ public class OutboxMongoStore implements OutboxStore {
     }
 
     private MongoCollection<OutboxEventDocument> collectionOf(MongoClient client) {
-        return client.getDatabase(database)
-                .getCollection(collectionName, OutboxEventDocument.class)
-                .withCodecRegistry(POJO_CODEC_REGISTRY);
+        return database.collection(client, collectionName, OutboxEventDocument.class);
     }
 
     @Override
@@ -116,7 +100,7 @@ public class OutboxMongoStore implements OutboxStore {
     @Override
     public Flux<OutboxEvent> findUnpublished(int batchSize) {
         return Flux.from(getCollection()
-                        .find(Filters.eq("publishedAt", null))
+                        .find(Filters.and(Filters.eq("publishedAt", null), Filters.eq("parkedAt", null)))
                         .sort(Sorts.ascending("occurredAt"))
                         .limit(batchSize))
                 .map(OutboxEventDocument::toDomain);
@@ -126,6 +110,15 @@ public class OutboxMongoStore implements OutboxStore {
     public Mono<Void> markPublished(UUID eventId) {
         Objects.requireNonNull(eventId, "Infrastructure constraint violated: eventId cannot be null.");
         return Mono.from(getCollection().updateOne(Filters.eq("_id", eventId), Updates.set("publishedAt", Instant.now())))
+                .then();
+    }
+
+    @Override
+    public Mono<Void> markRefused(UUID eventId, String reason, boolean park) {
+        Objects.requireNonNull(eventId, "Infrastructure constraint violated: eventId cannot be null.");
+        Bson refusal = Updates.combine(Updates.inc("attempts", 1), Updates.set("lastError", reason));
+        return Mono.from(getCollection().updateOne(Filters.eq("_id", eventId),
+                        park ? Updates.combine(refusal, Updates.set("parkedAt", Instant.now())) : refusal))
                 .then();
     }
 
@@ -142,6 +135,8 @@ public class OutboxMongoStore implements OutboxStore {
         private Instant occurredAt;
         private Instant publishedAt;
         private int attempts;
+        private String lastError;
+        private Instant parkedAt;
 
         static OutboxEventDocument fromDomain(OutboxEvent event) {
             OutboxEventDocument doc = new OutboxEventDocument();
@@ -170,5 +165,9 @@ public class OutboxMongoStore implements OutboxStore {
         public void setPublishedAt(Instant publishedAt) { this.publishedAt = publishedAt; }
         public int getAttempts() { return attempts; }
         public void setAttempts(int attempts) { this.attempts = attempts; }
+        public String getLastError() { return lastError; }
+        public void setLastError(String lastError) { this.lastError = lastError; }
+        public Instant getParkedAt() { return parkedAt; }
+        public void setParkedAt(Instant parkedAt) { this.parkedAt = parkedAt; }
     }
 }

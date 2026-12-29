@@ -1,5 +1,7 @@
 package com.thinklab.kit.security;
 
+import com.thinklab.kit.telemetry.RequestTrace;
+import com.thinklab.kit.web.ProblemDocument;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.NonNull;
 import io.micronaut.http.HttpHeaders;
@@ -19,8 +21,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import reactor.core.publisher.Mono;
 
-import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 
@@ -30,6 +30,7 @@ import java.util.Map;
  * <ul>
  *   <li>a valid {@code Authorization: Bearer <jwt>} is mandatory outside the public paths (401 otherwise);</li>
  *   <li>the role must allow the HTTP method (403 otherwise);</li>
+ *   <li>a {@link Role#REQUESTER} only uses the routes the service lists for it (403 otherwise, ADR-011);</li>
  *   <li>{@code X-Tenant-Id} and {@code X-Executor} are <b>derived from the token</b>, never trusted from the client:
  *       a conflicting tenant header is rejected (403) and the executor header is overwritten;</li>
  *   <li>{@code X-Role} carries the verified role so services can apply finer rules (a client-supplied value is overwritten);</li>
@@ -45,15 +46,16 @@ public class SecurityFilter implements HttpServerFilter {
     static final String ROLE_HEADER = "X-Role";
     private static final Logger log = LoggerFactory.getLogger(SecurityFilter.class);
     private static final String BEARER = "bearer ";
-    private static final String TRACE_ATTRIBUTE = "traceId";
 
     private final JwtVerifier jwtVerifier;
     private final SecurityProperties properties;
+    private final RequesterRoutes requesterRoutes;
 
     @Inject
     public SecurityFilter(JwtVerifier jwtVerifier, SecurityProperties properties) {
         this.jwtVerifier = jwtVerifier;
         this.properties = properties;
+        this.requesterRoutes = new RequesterRoutes(properties.getRequesterRoutes());
     }
 
     @Override
@@ -79,6 +81,11 @@ public class SecurityFilter implements HttpServerFilter {
         if (!principal.role().allows(request.getMethod())) {
             log.warn("[ACTION: AUTHORIZE] [PATH: {}] [ROLE: {}] - Method {} denied.", request.getPath(), principal.role(), request.getMethod());
             return Mono.just(problem(request, HttpStatus.FORBIDDEN, "ERR-AUTH-00403", "The role " + principal.role() + " is not allowed to perform " + request.getMethod() + "."));
+        }
+
+        if (principal.role() == Role.REQUESTER && !requesterRoutes.allow(request)) {
+            log.warn("[ACTION: AUTHORIZE] [PATH: {}] [ROLE: {}] - {} is not one of the routes of this role.", request.getPath(), principal.role(), request.getMethod());
+            return Mono.just(problem(request, HttpStatus.FORBIDDEN, "ERR-AUTH-00403", "The role REQUESTER is not allowed to use this address."));
         }
 
         String requestedTenant = request.getHeaders().get(TENANT_HEADER);
@@ -121,15 +128,8 @@ public class SecurityFilter implements HttpServerFilter {
     }
 
     private static MutableHttpResponse<?> problem(HttpRequest<?> request, HttpStatus status, String code, String detail) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("type", "https://api.thinklab.com/errors/" + code.toLowerCase(Locale.ROOT));
-        body.put("title", status.getReason());
-        body.put("status", status.getCode());
-        body.put("error_code", code);
-        body.put("detail", detail);
-        body.put("timestamp", Instant.now().toString());
-        // Put there by TraceIdFilter, which runs first; the log lines of the refusal carry the same one.
-        request.getAttribute(TRACE_ATTRIBUTE, String.class).ifPresent(traceId -> body.put("trace_id", traceId));
+        // TraceIdFilter runs first, so the log lines of the refusal carry the same trace id.
+        Map<String, Object> body = ProblemDocument.of(status, code, detail, request.getPath(), RequestTrace.idOf(request));
         MutableHttpResponse<Map<String, Object>> response = HttpResponse.<Map<String, Object>>status(status).body(body);
         if (status == HttpStatus.UNAUTHORIZED) {
             response.header(HttpHeaders.WWW_AUTHENTICATE, "Bearer");

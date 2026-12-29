@@ -27,6 +27,7 @@ public class SecurityProperties {
     private String tokenUrl;
     private String clientId;
     private String clientSecret;
+    private List<String> requesterRoutes = List.of();
     private List<String> publicPaths = List.of("/health", "/prometheus", "/metrics", "/swagger", "/swagger-ui", "/openapi");
 
     public boolean isEnabled() {
@@ -137,6 +138,15 @@ public class SecurityProperties {
 
     public void setClientSecret(String clientSecret) {
         this.clientSecret = clientSecret;
+    }
+
+    /** What a {@link Role#REQUESTER} may do in this service, as {@code <METHOD> <path pattern>}. None unless the service says so. */
+    public List<String> getRequesterRoutes() {
+        return requesterRoutes;
+    }
+
+    public void setRequesterRoutes(List<String> requesterRoutes) {
+        this.requesterRoutes = requesterRoutes;
     }
 
     public List<String> getPublicPaths() {

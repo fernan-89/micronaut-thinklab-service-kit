@@ -2,6 +2,7 @@ package com.thinklab.kit.web;
 
 import com.thinklab.kit.domain.BusinessException;
 import com.thinklab.kit.domain.DependencyUnavailableException;
+import com.thinklab.kit.telemetry.RequestTrace;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.annotation.Secondary;
 import io.micronaut.http.HttpHeaders;

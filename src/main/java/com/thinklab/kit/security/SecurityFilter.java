@@ -1,7 +1,7 @@
 package com.thinklab.kit.security;
 
+import com.thinklab.kit.telemetry.RequestTrace;
 import com.thinklab.kit.web.ProblemDocument;
-import com.thinklab.kit.web.RequestTrace;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.annotation.NonNull;
 import io.micronaut.http.HttpHeaders;

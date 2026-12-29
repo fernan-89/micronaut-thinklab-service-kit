@@ -1,5 +1,6 @@
 package com.thinklab.kit.web;
 
+import com.thinklab.kit.telemetry.RequestTrace;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.convert.exceptions.ConversionErrorException;
 import io.micronaut.core.type.Argument;

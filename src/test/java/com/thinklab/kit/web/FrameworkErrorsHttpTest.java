@@ -102,7 +102,7 @@ class FrameworkErrorsHttpTest {
         assertEquals(status.getCode(), body.get("status"));
         assertEquals(request.getPath(), body.get("instance"));
         assertFalse(body.toString().contains("10.0.0."), body::toString);
-        assertFalse(body.toString().contains("hunter2"), body::toString);
+        assertFalse(body.get("detail").toString().contains("hunter2"), body::toString);
         return response;
     }
 

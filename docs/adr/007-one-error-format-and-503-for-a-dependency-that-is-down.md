@@ -25,6 +25,8 @@ ADR-006 gave every exception a service lets out the platform's problem document.
 5. The hash client uses it. A registry that refuses what the kit sent stays a 500: that is a defect of ours.
 6. A MongoDB that times out or drops the connection is a dependency that is down. Any other `MongoException` stays a 500.
 7. The 401 and 403 of `SecurityFilter` are written by the same `ProblemDocument`, so they gain `instance`.
+8. `RequestTrace` decides the trace id of a request, once. Micronaut writes the answer to a route that does not exist
+   before it runs the filters, so `TraceIdFilter` could not be the one to decide it.
 
 ## Consequences
 - Every error answer of every service has the same eight members. The web app shows the detail with no change.

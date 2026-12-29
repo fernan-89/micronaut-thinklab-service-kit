@@ -221,6 +221,11 @@ fi
 cat <<NEXT
 Next:
   1. cd $target && ./gradlew check
-  2. Put your domain in place of the name and the description, and say in README.md what it is for.
+  2. Put your domain in place of the name and the description, and say in README.md and in docker-compose.yml what it is for.
   3. Create the repository $repository on GitHub, commit and push. The e2e of the platform clones it, so push it first.
 NEXT
+if $platform; then
+  cat <<NEXT
+  4. Choose the editions it belongs to, in thinklab-platform/scripts/stack/edition.sh and edition.ps1: enterprise at least. Until then no edition starts it.
+NEXT
+fi

@@ -10,16 +10,20 @@ import io.nats.client.api.MessageInfo;
 import io.nats.client.api.StreamInfo;
 import jakarta.inject.Inject;
 import org.bson.Document;
+import org.bson.conversions.Bson;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -49,7 +53,8 @@ class EventBackboneIT implements TestPropertyProvider {
                 "thinklab.events.enabled", "true",
                 "thinklab.events.nats-url", Containers.natsUrl(),
                 "thinklab.events.outbox-collection", COLLECTION,
-                "thinklab.events.relay-poll", "200ms");
+                "thinklab.events.relay-poll", "200ms",
+                "thinklab.events.redelivery", "100ms");
     }
 
     @Inject
@@ -66,6 +71,21 @@ class EventBackboneIT implements TestPropertyProvider {
 
     @Inject
     MongoClient mongoClient;
+
+    @Inject
+    EventConsumers consumers;
+
+    private Document awaitDocument(String collection, Bson filter) throws InterruptedException {
+        Instant deadline = Instant.now().plus(Duration.ofSeconds(20));
+        while (Instant.now().isBefore(deadline)) {
+            Document found = Flux.from(mongoClient.getDatabase(DATABASE).getCollection(collection).find(filter)).blockFirst();
+            if (found != null) {
+                return found;
+            }
+            Thread.sleep(100);
+        }
+        throw new AssertionError("nothing in " + collection + " matches " + filter);
+    }
 
     private boolean stored(UUID id) {
         Long count = Flux.from(mongoClient.getDatabase(DATABASE).getCollection(COLLECTION)
@@ -128,5 +148,59 @@ class EventBackboneIT implements TestPropertyProvider {
         publisher.publish(event).block();
 
         assertEquals(first, jetStreamManagement.getLastMessage(properties.getStreamName(), subject).getSeq());
+    }
+
+    @Test
+    @DisplayName("an event the broker refuses is set aside with the reason, and the ones after it still go")
+    void refusedEventIsParked() throws Exception {
+        OutboxEvent tooLarge = OutboxEvent.newEvent("thinklab.it.too-large", "x".repeat(1_100_000));
+        OutboxEvent next = OutboxEvent.newEvent("thinklab.it.next." + UUID.randomUUID(), "{}");
+
+        writer.appendAndCommit(tooLarge).block();
+        writer.appendAndCommit(next).block();
+
+        Document parked = awaitDocument(COLLECTION, Filters.and(Filters.eq("_id", tooLarge.id()), Filters.ne("parkedAt", null)));
+        assertEquals(10, parked.getInteger("attempts"));
+        assertFalse(parked.getString("lastError").isBlank());
+        assertTrue(parked.get("publishedAt") == null, "a parked event was never published");
+        awaitDocument(COLLECTION, Filters.and(Filters.eq("_id", next.id()), Filters.ne("publishedAt", null)));
+    }
+
+    @Test
+    @DisplayName("the outbox has the index the relay searches by and the one that expires published events after 7 days")
+    void outboxIndexes() {
+        Map<String, Document> indexes = Flux.from(mongoClient.getDatabase(DATABASE).getCollection(COLLECTION).listIndexes())
+                .collectMap(index -> index.getString("name")).block();
+
+        assertEquals(new Document("publishedAt", 1).append("parkedAt", 1).append("occurredAt", 1), indexes.get("outbox_pending").get("key"));
+        assertEquals(Duration.ofDays(7).toSeconds(), ((Number) indexes.get("outbox_published_expiry").get("expireAfterSeconds")).longValue());
+    }
+
+    @Test
+    @DisplayName("a message a consumer cannot process is delivered ten times and set aside, and the next one is processed")
+    void unprocessableMessageIsParked() throws Exception {
+        String kind = "it.consumed-" + UUID.randomUUID();
+        AtomicInteger deliveries = new AtomicInteger();
+        AtomicBoolean nextProcessed = new AtomicBoolean();
+        consumers.subscribe("it-worker-" + UUID.randomUUID(), kind + ".*", (subject, payload) -> Mono.defer(() -> {
+            if (subject.endsWith("good")) {
+                nextProcessed.set(true);
+                return Mono.empty();
+            }
+            deliveries.incrementAndGet();
+            return Mono.error(new IllegalStateException("a defect"));
+        }));
+        String bad = "thinklab." + kind + ".bad";
+
+        publisher.publish(OutboxEvent.newEvent(bad, "{\"n\":1}")).block();
+        publisher.publish(OutboxEvent.newEvent("thinklab." + kind + ".good", "{}")).block();
+
+        Document parked = awaitDocument(ParkedEventStore.COLLECTION, Filters.eq("subject", bad));
+        assertEquals("{\"n\":1}", parked.getString("payloadJson"));
+        assertEquals("java.lang.IllegalStateException: a defect", parked.getString("lastError"));
+        assertEquals(10, deliveries.get());
+        assertTrue(nextProcessed.get());
+        Thread.sleep(500);
+        assertEquals(10, deliveries.get(), "a message set aside does not come back");
     }
 }

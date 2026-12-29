@@ -30,6 +30,8 @@ dependencies {
     api                 'io.micronaut:micronaut-http-client'
     api                 'io.projectreactor:reactor-core'
     api                 'com.nimbusds:nimbus-jose-jwt:10.0.2'
+    // The counter of events set aside (ADR-009). Every service already has it through micronaut-micrometer.
+    api                 'io.micrometer:micrometer-core'
     compileOnly         'io.micronaut.mongodb:micronaut-mongo-reactive'
     compileOnly         'org.mongodb:mongodb-driver-reactivestreams'
     compileOnly         'io.nats:jnats:2.26.3'

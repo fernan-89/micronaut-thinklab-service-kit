@@ -2,6 +2,7 @@ package com.thinklab.kit.events;
 
 import io.micronaut.context.annotation.Requires;
 import io.nats.client.JetStream;
+import io.nats.client.JetStreamApiException;
 import io.nats.client.PublishOptions;
 import jakarta.inject.Inject;
 import jakarta.inject.Provider;
@@ -35,7 +36,17 @@ public class NatsEventPublisher implements EventPublisher {
         Objects.requireNonNull(event, "Infrastructure constraint violated: OutboxEvent cannot be null.");
         PublishOptions once = PublishOptions.builder().messageId(event.id().toString()).build();
         return Mono.fromCallable(() -> jetStream.get().publish(event.subject(), event.payloadJson().getBytes(StandardCharsets.UTF_8), once))
+                .onErrorMap(NatsEventPublisher::refused, EventRefusedException::new)
                 .subscribeOn(Schedulers.boundedElastic())
                 .then();
+    }
+
+    /**
+     * A 4xx of JetStream is about the message, and so is what the client itself does not send (larger than the broker takes,
+     * a subject that is not one). A 5xx is a broker without room or without a leader: it would refuse any other event too.
+     */
+    private static boolean refused(Throwable failure) {
+        return failure instanceof IllegalArgumentException
+                || failure instanceof JetStreamApiException answered && answered.getErrorCode() < 500;
     }
 }

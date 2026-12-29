@@ -1,7 +1,8 @@
 # ADR-003: Event backbone — transactional outbox and NATS JetStream
 
 ## Status
-Accepted
+Accepted. Superseded in part by [ADR-009](009-set-aside-the-events-that-keep-failing.md): there is a place for the events that keep
+failing, and the subscribe side is in the kit.
 
 ## Context
 Journey 4 of the platform roadmap asks for an "event backbone (outbox + broker)" and a

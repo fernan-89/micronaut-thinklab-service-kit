@@ -10,10 +10,15 @@ import io.micronaut.scheduling.annotation.ExecuteOn;
 import jakarta.inject.Inject;
 
 /**
- * Authenticates this service to the other ThinkLab services it calls (currently the Hash Token Registry) with a
- * {@link Role#SERVICE} token obtained through {@link ServiceTokenProvider}.
+ * Authenticates this service to the other ThinkLab services it calls with a {@link Role#SERVICE} token obtained through
+ * {@link ServiceTokenProvider}. The person behind the call still travels in {@code X-Executor}, sent by the adapter.
+ *
+ * <p>The clients are named one by one on purpose (ADR-010): a filter on every client would hand the platform's token to
+ * whatever else a service calls, such as a webhook or a ticketing provider. A new client between services is one more name.
  */
-@ClientFilter(serviceId = "hash-service")
+@ClientFilter(serviceId = {"hash-service", "asset-registry-service", "ci-type-catalog-service", "health-monitoring-service",
+        "incident-service", "operation-window-service", "party-authentication-service", "problem-service",
+        "service-request-service", "workflow-approval-service"})
 @Requires(property = "thinklab.security.enabled", value = "true")
 public class ServiceTokenClientFilter {
 

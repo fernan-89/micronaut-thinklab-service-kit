@@ -15,6 +15,7 @@ classes, with drift already observed) so it is written, tested and fixed **once*
 | `com.thinklab.kit.health` | `ApplicationShutdownObserver` | Structured teardown telemetry |
 | `com.thinklab.kit.startup` | `ServiceLauncher` / `ServiceDefaults` | The whole `main` of a service; the settings every service has in common |
 | `thinklab/logback-base.xml` | (resource) | The log configuration a service includes |
+| `com.thinklab.kit.test` | `Containers` / `ErrorContract` / `ServiceSettingsContract` | For the tests of a service, published apart (see Tests of a service) |
 | `com.thinklab.kit.events` | `OutboxStore` / `OutboxMongoStore` | Transactional-outbox storage (generic, Mongo-backed) |
 | `com.thinklab.kit.events` | `EventPublisher` / `NatsEventPublisher` | Publishes a relayed event to NATS JetStream |
 | `com.thinklab.kit.events` | `OutboxRelay` / `NatsStreamInitializer` | Scheduled outbox-to-broker relay; idempotent stream bootstrap |
@@ -63,6 +64,18 @@ JetStream, and the declared MongoDB indexes being created.
 Bump `version` in `build.gradle` in the PR. When it merges, CI publishes that version to GitHub Packages
 and creates the `v<version>` tag and GitHub release. A merge that does not change the version publishes
 nothing. Do not push `v*` tags by hand.
+
+## Tests of a service (0.8.0)
+
+```groovy
+testImplementation testFixtures("com.thinklab:micronaut-thinklab-service-kit:${kitVersion}")
+```
+
+- `Containers.mongoUri("x_it")` and `Containers.natsUrl()`: the real MongoDB and NATS, one of each per JVM.
+- `ErrorContract.assertAnswered(exception, HttpStatus.CONFLICT, "ERR-AST-00409")`: what a caller receives for an exception.
+- `class SettingsTest extends ServiceSettingsContract {}`: the mistakes in `application.yml` that only show with the whole platform.
+
+None of it reaches the service itself ([ADR-014](docs/adr/014-a-test-kit-next-to-the-kit.md)).
 
 ## Security (0.3.0, `Role.REQUESTER` added in 0.5.1)
 

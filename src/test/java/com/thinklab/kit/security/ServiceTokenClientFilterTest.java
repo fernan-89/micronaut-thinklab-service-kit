@@ -121,7 +121,7 @@ class ServiceTokenClientFilterTest {
     static class IssuerDown implements ServiceTokenProvider {
         @Override
         public String token() {
-            throw new DependencyUnavailableException("The authentication service", null);
+            throw new DependencyUnavailableException("The authentication service", new IllegalStateException("down"));
         }
     }
 

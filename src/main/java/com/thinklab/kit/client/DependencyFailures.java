@@ -19,10 +19,11 @@ public final class DependencyFailures {
      * answer, and what it means is for the calling service to say.
      */
     public static Throwable translate(String dependency, Throwable failure) {
-        return unavailable(failure) ? new DependencyUnavailableException(dependency, failure) : failure;
+        return isUnavailable(failure) ? new DependencyUnavailableException(dependency, failure) : failure;
     }
 
-    private static boolean unavailable(Throwable failure) {
+    /** Whether trying again later may work, for a caller that has nobody to answer to (a consumer of events, a scheduled job). */
+    public static boolean isUnavailable(Throwable failure) {
         if (failure instanceof HttpClientResponseException answered) {
             return answered.getStatus().getCode() >= HttpStatus.INTERNAL_SERVER_ERROR.getCode()
                     || answered.getStatus() == HttpStatus.TOO_MANY_REQUESTS;

@@ -164,11 +164,14 @@ class FrameworkErrorsHttpTest {
     @Test
     @DisplayName("a HEAD has the status and no body")
     void head() {
-        HttpClientResponseException failure = assertThrows(HttpClientResponseException.class,
-                () -> client.toBlocking().exchange(HttpRequest.HEAD("/nowhere"), Argument.STRING, Argument.STRING));
+        // Micronaut answers the first by itself; the second reaches the exception handlers, and through them our class.
+        for (String path : List.of("/nowhere", "/raw/status/404")) {
+            HttpClientResponseException failure = assertThrows(HttpClientResponseException.class,
+                    () -> client.toBlocking().exchange(HttpRequest.HEAD(path), Argument.STRING, Argument.STRING));
 
-        assertEquals(HttpStatus.NOT_FOUND, failure.getStatus());
-        assertNull(failure.getResponse().getBody(String.class).filter(body -> !body.isEmpty()).orElse(null));
+            assertEquals(HttpStatus.NOT_FOUND, failure.getStatus());
+            assertNull(failure.getResponse().getBody(String.class).filter(body -> !body.isEmpty()).orElse(null));
+        }
     }
 
     @Test

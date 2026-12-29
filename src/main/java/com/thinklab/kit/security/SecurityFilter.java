@@ -45,6 +45,7 @@ public class SecurityFilter implements HttpServerFilter {
     static final String ROLE_HEADER = "X-Role";
     private static final Logger log = LoggerFactory.getLogger(SecurityFilter.class);
     private static final String BEARER = "bearer ";
+    private static final String TRACE_ATTRIBUTE = "traceId";
 
     private final JwtVerifier jwtVerifier;
     private final SecurityProperties properties;
@@ -72,18 +73,18 @@ public class SecurityFilter implements HttpServerFilter {
             principal = jwtVerifier.verify(bearerToken(request.getHeaders().get(HttpHeaders.AUTHORIZATION)));
         } catch (AuthenticationFailedException e) {
             log.warn("[ACTION: AUTHENTICATE] [PATH: {}] - Rejected: {}", request.getPath(), e.getMessage());
-            return Mono.just(problem(HttpStatus.UNAUTHORIZED, "ERR-AUTH-00401", "Authentication is required: a valid bearer token must be supplied."));
+            return Mono.just(problem(request, HttpStatus.UNAUTHORIZED, "ERR-AUTH-00401", "Authentication is required: a valid bearer token must be supplied."));
         }
 
         if (!principal.role().allows(request.getMethod())) {
             log.warn("[ACTION: AUTHORIZE] [PATH: {}] [ROLE: {}] - Method {} denied.", request.getPath(), principal.role(), request.getMethod());
-            return Mono.just(problem(HttpStatus.FORBIDDEN, "ERR-AUTH-00403", "The role " + principal.role() + " is not allowed to perform " + request.getMethod() + "."));
+            return Mono.just(problem(request, HttpStatus.FORBIDDEN, "ERR-AUTH-00403", "The role " + principal.role() + " is not allowed to perform " + request.getMethod() + "."));
         }
 
         String requestedTenant = request.getHeaders().get(TENANT_HEADER);
         if (principal.role() != Role.SERVICE && requestedTenant != null && !requestedTenant.equals(principal.tenantId())) {
             log.warn("[ACTION: AUTHORIZE] [PATH: {}] - Tenant header does not match the token tenant.", request.getPath());
-            return Mono.just(problem(HttpStatus.FORBIDDEN, "ERR-AUTH-00403", "The tenant header does not match the authenticated tenant."));
+            return Mono.just(problem(request, HttpStatus.FORBIDDEN, "ERR-AUTH-00403", "The tenant header does not match the authenticated tenant."));
         }
 
         // Netty server headers are mutable in place. request.mutate() would drop the request body, so it is only
@@ -119,7 +120,7 @@ public class SecurityFilter implements HttpServerFilter {
         return authorization.substring(BEARER.length()).trim();
     }
 
-    private static MutableHttpResponse<?> problem(HttpStatus status, String code, String detail) {
+    private static MutableHttpResponse<?> problem(HttpRequest<?> request, HttpStatus status, String code, String detail) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("type", "https://api.thinklab.com/errors/" + code.toLowerCase(Locale.ROOT));
         body.put("title", status.getReason());
@@ -127,6 +128,8 @@ public class SecurityFilter implements HttpServerFilter {
         body.put("error_code", code);
         body.put("detail", detail);
         body.put("timestamp", Instant.now().toString());
+        // Put there by TraceIdFilter, which runs first; the log lines of the refusal carry the same one.
+        request.getAttribute(TRACE_ATTRIBUTE, String.class).ifPresent(traceId -> body.put("trace_id", traceId));
         MutableHttpResponse<Map<String, Object>> response = HttpResponse.<Map<String, Object>>status(status).body(body);
         if (status == HttpStatus.UNAUTHORIZED) {
             response.header(HttpHeaders.WWW_AUTHENTICATE, "Bearer");

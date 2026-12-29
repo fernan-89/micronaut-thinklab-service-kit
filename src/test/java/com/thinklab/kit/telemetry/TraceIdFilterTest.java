@@ -16,10 +16,13 @@ import reactor.test.StepVerifier;
 
 import java.net.InetSocketAddress;
 import java.net.UnknownHostException;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -35,17 +38,25 @@ class TraceIdFilterTest {
     /** Filter whose reverse DNS is deterministic and offline. */
     private static class OfflineFilter extends TraceIdFilter {
         boolean failLookup;
+        boolean nameless;
+
+        OfflineFilter() {
+        }
+
+        OfflineFilter(Duration lookupTimeout) {
+            super(lookupTimeout);
+        }
 
         @Override
         String reverseLookup(String clientIp) throws UnknownHostException {
             if (failLookup) {
                 throw new UnknownHostException(clientIp);
             }
-            return "host-of-" + clientIp;
+            return nameless ? clientIp : "host-of-" + clientIp;
         }
     }
 
-    private final OfflineFilter filter = new OfflineFilter();
+    private OfflineFilter filter = new OfflineFilter();
     private final Map<String, String> headerValues = new HashMap<>();
     private final Map<String, String> mdcSeenByChain = new HashMap<>();
     private final Map<String, Object> attributesSet = new HashMap<>();
@@ -134,6 +145,20 @@ class TraceIdFilterTest {
         run();
 
         assertEquals("b3-trace-id", mdcSeenByChain.get("traceId"));
+    }
+
+    @Test
+    @DisplayName("a traceparent that only has the right length is ignored, not an error")
+    void malformedTraceparent() {
+        for (String malformed : new String[]{"x".repeat(60), "00-" + "z".repeat(32) + "-00f067aa0ba902b7-01"}) {
+            mdcSeenByChain.clear();
+            headerValues.put("traceparent", malformed);
+            headerValues.put("X-B3-TraceId", "b3-trace-id");
+
+            run();
+
+            assertEquals("b3-trace-id", mdcSeenByChain.get("traceId"), malformed);
+        }
     }
 
     @Test
@@ -238,7 +263,7 @@ class TraceIdFilterTest {
     @Test
     @DisplayName("private and wildcard addresses are never reverse-resolved")
     void localAddressesAreMesh() {
-        for (String ip : new String[]{"127.0.0.1", "0.0.0.0", "192.168.5.5", "10.9.9.9"}) {
+        for (String ip : new String[]{"127.0.0.1", "0.0.0.0", "192.168.5.5", "10.9.9.9", "172.16.0.1", "172.31.255.254", "::1"}) {
             mdcSeenByChain.clear();
             headerValues.put("X-Forwarded-For", ip);
 
@@ -249,14 +274,61 @@ class TraceIdFilterTest {
     }
 
     @Test
-    @DisplayName("a failing reverse lookup falls back to the raw client address")
+    @DisplayName("a failing reverse lookup falls back to the masked address, never the whole one")
     void lookupFailure() {
         filter.failLookup = true;
         headerValues.put("X-Forwarded-For", "198.51.100.7");
 
         run();
 
-        assertEquals("198.51.100.7", mdcSeenByChain.get("externalClientHost"));
+        assertEquals("198.51.100.***", mdcSeenByChain.get("externalClientHost"));
+    }
+
+    @Test
+    @DisplayName("an address with no name of its own is masked too")
+    void lookupWithoutAName() {
+        filter.nameless = true;
+        headerValues.put("X-Forwarded-For", "198.51.100.7");
+
+        run();
+
+        assertEquals("198.51.100.***", mdcSeenByChain.get("externalClientHost"));
+    }
+
+    @Test
+    @DisplayName("a forwarded value that is not an address is never looked up: the caller writes that header")
+    void forwardedNamesAreNotResolved() {
+        for (String forwarded : new String[]{"internal.example.com", "1.2.3", "300.1.1.1", ":1", "cafe"}) {
+            mdcSeenByChain.clear();
+            headerValues.put("X-Forwarded-For", forwarded);
+
+            run();
+
+            assertFalse(mdcSeenByChain.get("externalClientHost").startsWith("host-of-"), forwarded);
+        }
+    }
+
+    @Test
+    @DisplayName("a slow name server delays a request by no more than the limit, and the masked address is used")
+    void slowLookup() {
+        CountDownLatch never = new CountDownLatch(1);
+        filter = new OfflineFilter(Duration.ofMillis(20)) {
+            @Override
+            String reverseLookup(String clientIp) throws UnknownHostException {
+                try {
+                    never.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                throw new UnknownHostException(clientIp);
+            }
+        };
+        headerValues.put("X-Forwarded-For", "198.51.100.7");
+
+        run();
+
+        assertEquals("198.51.100.***", mdcSeenByChain.get("externalClientHost"));
+        never.countDown();
     }
 
     @Test

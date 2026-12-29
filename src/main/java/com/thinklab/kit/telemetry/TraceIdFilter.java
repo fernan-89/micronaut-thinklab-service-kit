@@ -18,7 +18,10 @@ import reactor.util.context.Context;
 
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.time.Duration;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Infrastructure Component: Reactive MDC Traceability & External Caller Forensics Filter.
@@ -34,7 +37,8 @@ import java.util.UUID;
  * SDK classes. This ensures the Netty pipeline never crashes with NoClassDefFoundError.
  *
  * <p><b>Privacy by Design (LGPD/GDPR):</b>
- * The client IP address is obfuscated at the last octet (IPv4) or block (IPv6) before logging.
+ * The client IP address is obfuscated at the last octet (IPv4) or block (IPv6) before logging, also when it stands in
+ * for a host name that could not be resolved.
  *
  * @author Thinklab Systems Engineering Team
  * @version 3.5.2
@@ -48,6 +52,17 @@ public class TraceIdFilter implements HttpServerFilter {
     private static final String FORWARDED_FOR_HEADER = "X-Forwarded-For";
     private static final String W3C_TRACE_PARENT_HEADER = "traceparent";
     private static final String B3_TRACE_ID_HEADER = "X-B3-TraceId";
+    /** version-traceId-parentId-flags; a later version may append more after another dash. */
+    private static final Pattern W3C_TRACE_PARENT = Pattern.compile("\\p{XDigit}{2}-(\\p{XDigit}{32})-\\p{XDigit}{16}-\\p{XDigit}{2}");
+
+    private static final String IPV4_OCTET = "(25[0-5]|2[0-4]\\d|1?\\d?\\d)";
+    /** An address and nothing else, so that looking it up can only be a reverse lookup. */
+    private static final Pattern IP_LITERAL =
+            Pattern.compile("(" + IPV4_OCTET + "\\.){3}" + IPV4_OCTET + "|(?=.*:.*:)[\\p{XDigit}:.]{2,45}");
+    /** Loopback and the private ranges of RFC 1918, Docker's 172.16.0.0/12 included. */
+    private static final Pattern LOCAL_ADDRESS =
+            Pattern.compile("127\\.|0\\.0\\.0\\.0$|10\\.|192\\.168\\.|172\\.(1[6-9]|2\\d|3[01])\\.|(::1|0:0:0:0:0:0:0:1)$");
+    private static final Duration LOOKUP_TIMEOUT = Duration.ofMillis(500);
 
     private static final String MDC_TRACE_KEY = "traceId";
     private static final String MDC_CLIENT_IP_KEY = "clientIp";
@@ -55,6 +70,17 @@ public class TraceIdFilter implements HttpServerFilter {
     private static final String MDC_VIRTUAL_HOST_KEY = "virtualHost";
     private static final String MDC_CLIENT_ORIGIN_KEY = "clientOrigin";
     private static final String MDC_EXTERNAL_HOST_KEY = "externalClientHost";
+
+    private final Duration lookupTimeout;
+
+    public TraceIdFilter() {
+        this(LOOKUP_TIMEOUT);
+    }
+
+    /** Test seam: how long a request may wait for the name of its caller's host. */
+    TraceIdFilter(Duration lookupTimeout) {
+        this.lookupTimeout = lookupTimeout;
+    }
 
     @Override
     public int getOrder() {
@@ -96,6 +122,7 @@ public class TraceIdFilter implements HttpServerFilter {
 
         return Mono.fromCallable(() -> resolveExternalHost(rawIp))
                 .subscribeOn(Schedulers.boundedElastic())
+                .timeout(lookupTimeout, Mono.just(finalClientIp), Schedulers.boundedElastic())
                 .flatMap(externalHost ->
                         Mono.defer(() -> {
                             MDC.put(MDC_TRACE_KEY, finalTraceId);
@@ -134,8 +161,11 @@ public class TraceIdFilter implements HttpServerFilter {
 
     private String resolveTraceId(HttpRequest<?> request) {
         String traceparent = request.getHeaders().get(W3C_TRACE_PARENT_HEADER);
-        if (traceparent != null && traceparent.length() >= 55) {
-            return traceparent.split("-")[1];
+        if (traceparent != null) {
+            Matcher w3c = W3C_TRACE_PARENT.matcher(traceparent);
+            if (w3c.lookingAt()) {
+                return w3c.group(1);
+            }
         }
 
         String b3TraceId = request.getHeaders().get(B3_TRACE_ID_HEADER);
@@ -151,14 +181,22 @@ public class TraceIdFilter implements HttpServerFilter {
         return "UNTRACED-" + UUID.randomUUID().toString().substring(0, 8);
     }
 
+    /**
+     * The name of the caller's host for the log, or its masked address: never the whole address, which is personal data.
+     * The caller writes {@code X-Forwarded-For}, so anything in it that is not an address is not looked up either.
+     */
     private String resolveExternalHost(String clientIp) {
-        if (clientIp.equals("127.0.0.1") || clientIp.equals("0.0.0.0") || clientIp.startsWith("192.168.") || clientIp.startsWith("10.")) {
+        if (LOCAL_ADDRESS.matcher(clientIp).lookingAt()) {
             return "local-mesh-client";
         }
+        if (!IP_LITERAL.matcher(clientIp).matches()) {
+            return obfuscateIp(clientIp);
+        }
         try {
-            return reverseLookup(clientIp);
+            String host = reverseLookup(clientIp);
+            return host.equals(clientIp) ? obfuscateIp(clientIp) : host;
         } catch (Exception e) {
-            return clientIp;
+            return obfuscateIp(clientIp);
         }
     }
 

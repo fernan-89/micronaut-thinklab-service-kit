@@ -18,7 +18,6 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 class ExternalEndpointsHealthIndicatorTest {
@@ -108,7 +107,17 @@ class ExternalEndpointsHealthIndicatorTest {
         HealthResult result = resultOf(new ExternalEndpointsHealthIndicator(Map.of("gone", baseUrl + "/up")));
 
         assertEquals(HealthStatus.DOWN, result.getStatus());
-        assertTrue(String.valueOf(((Map<?, ?>) result.getDetails()).get("gone")).startsWith("DOWN"));
+        assertEquals("DOWN (unreachable)", ((Map<?, ?>) result.getDetails()).get("gone"));
+    }
+
+    @Test
+    @DisplayName("an address that cannot be called is one endpoint DOWN, not a health check that fails")
+    void invalidAddressIsDown() {
+        HealthResult result = resultOf(new ExternalEndpointsHealthIndicator(Map.of("typo", "not a url", "good", baseUrl + "/up")));
+
+        assertEquals(HealthStatus.DOWN, result.getStatus());
+        assertEquals("DOWN (unreachable)", ((Map<?, ?>) result.getDetails()).get("typo"));
+        assertEquals("UP", ((Map<?, ?>) result.getDetails()).get("good"));
     }
 
     @Test

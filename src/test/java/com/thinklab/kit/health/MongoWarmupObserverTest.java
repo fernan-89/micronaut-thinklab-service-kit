@@ -86,9 +86,20 @@ class MongoWarmupObserverTest {
         }));
 
         new MongoWarmupObserver(client, "mongodb://localhost:27017/thinklab", context,
-                new Duration[]{Duration.ofMillis(1), Duration.ofMillis(1)}).onApplicationEvent(event);
+                new Duration[]{Duration.ofMillis(1), Duration.ofMillis(1)}, Duration.ofSeconds(5)).onApplicationEvent(event);
 
         assertEquals(3, subscriptions.get());
+        verify(context).stop();
+    }
+
+    @Test
+    @DisplayName("a database that never answers stops the context too, after the last attempt")
+    void silenceStopsContext() {
+        when(admin.runCommand(any(Bson.class))).thenReturn(Mono.never());
+
+        new MongoWarmupObserver(client, "mongodb://localhost:27017/thinklab", context,
+                new Duration[]{Duration.ofMillis(1)}, Duration.ofMillis(20)).onApplicationEvent(event);
+
         verify(context).stop();
     }
 
@@ -98,7 +109,7 @@ class MongoWarmupObserverTest {
         when(admin.runCommand(any(Bson.class))).thenReturn(Mono.just(new Document("ok", 1)));
         when(app.runCommand(any(Bson.class))).thenReturn(Mono.error(new IllegalStateException("no rbac")));
 
-        new MongoWarmupObserver(client, "mongodb://localhost:27017/thinklab", context, new Duration[0]).onApplicationEvent(event);
+        new MongoWarmupObserver(client, "mongodb://localhost:27017/thinklab", context, new Duration[0], Duration.ofSeconds(5)).onApplicationEvent(event);
 
         verify(context).stop();
     }

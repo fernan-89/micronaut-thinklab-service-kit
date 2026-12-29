@@ -54,7 +54,11 @@ import java.util.Objects;
 public class MongoIndexInitializer implements ApplicationEventListener<StartupEvent> {
 
     private static final Logger log = LoggerFactory.getLogger(MongoIndexInitializer.class);
-    private static final Duration TIMEOUT = Duration.ofSeconds(30);
+    /**
+     * Longer than the driver takes to give up on finding a server, so an unreachable one ends the whole attempt. When both
+     * were 30 seconds the wait could win, and startup went on to wait again for each remaining index.
+     */
+    static final Duration TIMEOUT = Duration.ofSeconds(35);
 
     private final MongoClient mongoClient;
     private final String database;

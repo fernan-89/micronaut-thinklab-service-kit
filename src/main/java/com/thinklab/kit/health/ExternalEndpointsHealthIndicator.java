@@ -148,13 +148,12 @@ public class ExternalEndpointsHealthIndicator implements HealthIndicator, Applic
         String alias = endpointDefinition.getKey();
         String url = endpointDefinition.getValue();
 
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(url))
-                .GET()
-                .timeout(Duration.ofSeconds(3))
-                .build();
-
-        return Mono.fromFuture(httpClient.sendAsync(request, HttpResponse.BodyHandlers.discarding()))
+        // Deferred, so an address that cannot be called is one endpoint DOWN instead of a health check that fails.
+        return Mono.defer(() -> Mono.fromFuture(httpClient.sendAsync(HttpRequest.newBuilder()
+                        .uri(URI.create(url))
+                        .GET()
+                        .timeout(Duration.ofSeconds(3))
+                        .build(), HttpResponse.BodyHandlers.discarding())))
                 .map(response -> {
                     boolean isUp = response.statusCode() < 400;
                     String statusMessage = isUp ? "UP" : "DOWN (HTTP " + response.statusCode() + ")";
@@ -162,8 +161,9 @@ public class ExternalEndpointsHealthIndicator implements HealthIndicator, Applic
                 })
                 .onErrorResume(error -> {
                     injectBootContext();
-                    log.debug("[EXTERNAL_HEALTH_PROBE] - Diagnostic failure for [{}] ({}) - Reason: {}", alias, url, error.getMessage());
-                    return Mono.just((Map.Entry<String, String>) Map.entry(alias, "DOWN (" + error.getMessage() + ")"));
+                    // The health endpoint is public: the reason stays in the log.
+                    log.warn("[EXTERNAL_HEALTH_PROBE] - [{}] ({}) could not be reached. Reason: {}", alias, url, error.toString());
+                    return Mono.just((Map.Entry<String, String>) Map.entry(alias, "DOWN (unreachable)"));
                 });
     }
 

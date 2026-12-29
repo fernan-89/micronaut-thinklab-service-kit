@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -32,7 +33,7 @@ class NatsStreamInitializerTest {
     void streamAlreadyExists() throws Exception {
         when(jetStreamManagement.getStreamInfo("THINKLAB_EVENTS")).thenReturn(mock(StreamInfo.class));
 
-        new NatsStreamInitializer(jetStreamManagement, properties).onApplicationEvent(startupEvent);
+        new NatsStreamInitializer(() -> jetStreamManagement, properties).onApplicationEvent(startupEvent);
 
         verify(jetStreamManagement, never()).addStream(any());
     }
@@ -44,7 +45,7 @@ class NatsStreamInitializerTest {
         when(notFound.getErrorCode()).thenReturn(404);
         when(jetStreamManagement.getStreamInfo("THINKLAB_EVENTS")).thenThrow(notFound);
 
-        new NatsStreamInitializer(jetStreamManagement, properties).onApplicationEvent(startupEvent);
+        new NatsStreamInitializer(() -> jetStreamManagement, properties).onApplicationEvent(startupEvent);
 
         verify(jetStreamManagement).addStream(any());
     }
@@ -56,7 +57,7 @@ class NatsStreamInitializerTest {
         when(serverError.getErrorCode()).thenReturn(500);
         when(jetStreamManagement.getStreamInfo("THINKLAB_EVENTS")).thenThrow(serverError);
 
-        new NatsStreamInitializer(jetStreamManagement, properties).onApplicationEvent(startupEvent);
+        new NatsStreamInitializer(() -> jetStreamManagement, properties).onApplicationEvent(startupEvent);
 
         verify(jetStreamManagement, never()).addStream(any());
     }
@@ -66,17 +67,30 @@ class NatsStreamInitializerTest {
     void connectivityFailureIsContained() throws Exception {
         when(jetStreamManagement.getStreamInfo("THINKLAB_EVENTS")).thenThrow(new IOException("broker down"));
 
-        new NatsStreamInitializer(jetStreamManagement, properties).onApplicationEvent(startupEvent);
+        new NatsStreamInitializer(() -> jetStreamManagement, properties).onApplicationEvent(startupEvent);
 
         verify(jetStreamManagement, never()).addStream(any());
+    }
+
+    @Test
+    @DisplayName("a broker that was down at startup gets its stream at a later retry, and is then left alone")
+    void retriesUntilTheStreamIsThere() throws Exception {
+        when(jetStreamManagement.getStreamInfo("THINKLAB_EVENTS")).thenThrow(new IOException("broker down")).thenReturn(mock(StreamInfo.class));
+        NatsStreamInitializer initializer = new NatsStreamInitializer(() -> jetStreamManagement, properties);
+
+        initializer.onApplicationEvent(startupEvent);
+        initializer.retry();
+        initializer.retry();
+
+        verify(jetStreamManagement, times(2)).getStreamInfo("THINKLAB_EVENTS");
     }
 
     @Test
     @DisplayName("mandatory collaborators and the startup event are null-checked")
     void nullGuards() {
         assertThrows(NullPointerException.class, () -> new NatsStreamInitializer(null, properties));
-        assertThrows(NullPointerException.class, () -> new NatsStreamInitializer(jetStreamManagement, null));
+        assertThrows(NullPointerException.class, () -> new NatsStreamInitializer(() -> jetStreamManagement, null));
         assertThrows(NullPointerException.class,
-                () -> new NatsStreamInitializer(jetStreamManagement, properties).onApplicationEvent(null));
+                () -> new NatsStreamInitializer(() -> jetStreamManagement, properties).onApplicationEvent(null));
     }
 }

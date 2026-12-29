@@ -6,10 +6,9 @@ import reactor.core.publisher.Mono;
 import java.util.UUID;
 
 /**
- * Port for the transactional-outbox pattern. There is no MongoDB replica set in any environment this
- * platform runs on, so there is no multi-document transaction spanning an aggregate write and the
- * outbox row: producers append the event immediately after their own write succeeds (see kit
- * ADR-003 for the accepted, documented gap this leaves).
+ * Port for the transactional-outbox pattern. An {@code append} inside a caller's {@code @Transactional} boundary commits
+ * or rolls back with it. Outside one it is a write of its own, made right after the aggregate's, and a crash between the
+ * two loses the event (kit ADR-003 and its 0.4.2 addendum).
  */
 public interface OutboxStore {
 

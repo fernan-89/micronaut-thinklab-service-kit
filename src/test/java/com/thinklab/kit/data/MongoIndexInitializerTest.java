@@ -1,5 +1,6 @@
 package com.thinklab.kit.data;
 
+import com.mongodb.MongoClientSettings;
 import com.mongodb.MongoTimeoutException;
 import com.mongodb.client.model.IndexOptions;
 import com.mongodb.reactivestreams.client.MongoClient;
@@ -26,6 +27,7 @@ import reactor.core.publisher.Mono;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -170,6 +172,14 @@ class MongoIndexInitializerTest {
         initializer(entity(Optional.of("widgets"), List.of(index("a"), index("b")))).onApplicationEvent(startup);
 
         verify(collection, times(1)).createIndex(any(Bson.class), any(IndexOptions.class));
+    }
+
+    @Test
+    @DisplayName("the driver gives up on an unreachable server before the wait for one index ends")
+    void theDriverAnswersFirst() {
+        long driver = MongoClientSettings.builder().build().getClusterSettings().getServerSelectionTimeout(TimeUnit.SECONDS);
+
+        assertTrue(MongoIndexInitializer.TIMEOUT.toSeconds() > driver);
     }
 
     @Test

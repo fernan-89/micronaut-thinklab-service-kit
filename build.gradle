@@ -5,7 +5,7 @@ plugins {
 }
 
 group   = 'com.thinklab'
-version = '0.6.0'
+version = '0.7.0'
 
 java {
     toolchain {
@@ -21,13 +21,14 @@ repositories {
 dependencies {
     annotationProcessor 'org.projectlombok:lombok:1.18.36'
     compileOnly         'org.projectlombok:lombok:1.18.36'
+    annotationProcessor 'io.micronaut.serde:micronaut-serde-processor'
 
     // Every dependency is `api`/`compileOnly` so a consuming service decides the runtime. The kit only
     // declares what its public types expose.
     api                 'io.micronaut:micronaut-management'
     api                 'io.micronaut:micronaut-http-client'
     api                 'io.projectreactor:reactor-core'
-    api                 'com.nimbusds:nimbus-jose-jwt:9.40'
+    api                 'com.nimbusds:nimbus-jose-jwt:10.0.2'
     compileOnly         'io.micronaut.mongodb:micronaut-mongo-reactive'
     compileOnly         'org.mongodb:mongodb-driver-reactivestreams'
     compileOnly         'io.nats:jnats:2.26.3'
@@ -35,6 +36,11 @@ dependencies {
     // opened (kit ADR-003 addendum, 0.4.2) - OutboxMongoStore degrades to its original standalone write
     // when this type's bean is absent, so a consuming service without Micronaut Data Mongo is unaffected.
     compileOnly         'io.micronaut.data:micronaut-data-mongodb'
+    // The shared error handlers and the hash client (ADR-006). Every service already has these at runtime; the
+    // beans that need them stay inactive in one that does not.
+    compileOnly         'io.micronaut:micronaut-http-server'
+    compileOnly         'io.micronaut.validation:micronaut-validation'
+    compileOnly         'io.micronaut.serde:micronaut-serde-api'
     implementation      'org.slf4j:slf4j-api'
 
     testAnnotationProcessor 'org.projectlombok:lombok:1.18.36'
@@ -45,10 +51,13 @@ dependencies {
     testImplementation  'io.nats:jnats:2.26.3'
     testImplementation  'io.micronaut.test:micronaut-test-junit5'
     testImplementation  'org.junit.jupiter:junit-jupiter-api'
+    testImplementation  'org.junit.jupiter:junit-jupiter-params'
     testRuntimeOnly     'org.junit.jupiter:junit-jupiter-engine'
     testImplementation  'io.projectreactor:reactor-test'
     testImplementation  'io.micronaut:micronaut-http-server-netty'
     testImplementation  'io.micronaut.serde:micronaut-serde-jackson'
+    testImplementation  'io.micronaut.validation:micronaut-validation'
+    testAnnotationProcessor 'io.micronaut.validation:micronaut-validation-processor'
     testAnnotationProcessor 'io.micronaut.serde:micronaut-serde-processor'
     testAnnotationProcessor 'io.micronaut:micronaut-inject-java'
     testImplementation  'org.mockito:mockito-core'

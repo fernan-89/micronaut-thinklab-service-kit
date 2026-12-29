@@ -59,6 +59,9 @@ class EventBackboneIT implements TestPropertyProvider {
     JetStreamManagement jetStreamManagement;
 
     @Inject
+    EventPublisher publisher;
+
+    @Inject
     TransactionalWriter writer;
 
     @Inject
@@ -112,5 +115,18 @@ class EventBackboneIT implements TestPropertyProvider {
         assertTrue(storedDocument(event.id()).get("publishedAt") != null, "relay did not mark the event as published");
         MessageInfo message = jetStreamManagement.getLastMessage(properties.getStreamName(), subject);
         assertEquals("{\"hello\":\"world\"}", new String(message.getData(), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    @DisplayName("an event relayed twice is stored in the stream once")
+    void aRepeatedPublishIsDeduplicated() throws Exception {
+        String subject = "thinklab.it.repeated." + UUID.randomUUID();
+        OutboxEvent event = OutboxEvent.newEvent(subject, "{}");
+
+        publisher.publish(event).block();
+        long first = jetStreamManagement.getLastMessage(properties.getStreamName(), subject).getSeq();
+        publisher.publish(event).block();
+
+        assertEquals(first, jetStreamManagement.getLastMessage(properties.getStreamName(), subject).getSeq());
     }
 }

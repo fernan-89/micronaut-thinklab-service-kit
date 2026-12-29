@@ -85,7 +85,8 @@ resolving public keys from a static `thinklab.security.public-key` or fetched la
 `thinklab.security.jwks-url`. `LocalKeyStore` is the issuer's own EC P-256 key
 (`thinklab.security.private-key`, a JWK; an ephemeral key is generated when unset — development only).
 `RevocationList` + `RevocationPoller` (`thinklab.security.revocation-url`) let a session be revoked before its
-access token would otherwise expire. `ServiceTokenClientFilter` attaches a service-to-service token obtained
+access token would otherwise expire. `ServiceTokenClientFilter` attaches a service-to-service token to every
+call between services (0.8.0: it names the clients one by one, [ADR-010](docs/adr/010-a-service-token-on-every-internal-call.md)), obtained
 through `ServiceTokenProvider`; the default `ClientCredentialsTokenProvider` calls the issuer's
 `thinklab.security.token-url` (client id/secret), while the issuer itself replaces that bean with a local
 signer (see the authentication service's `LocalServiceTokenProvider`). Errors: `ERR-AUTH-00401` /

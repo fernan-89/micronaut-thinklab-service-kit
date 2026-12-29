@@ -1,5 +1,6 @@
 package com.thinklab.kit.data;
 
+import com.mongodb.MongoClientSettings;
 import com.mongodb.MongoTimeoutException;
 import com.mongodb.client.model.IndexOptions;
 import com.mongodb.reactivestreams.client.MongoClient;
@@ -24,9 +25,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import reactor.core.publisher.Mono;
 
-import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -81,7 +82,7 @@ class MongoIndexInitializerTest {
     }
 
     private MongoIndexInitializer initializer(BeanIntrospection<Object>... entities) {
-        return new MongoIndexInitializer(mongoClient, URI, List.of(entities), Duration.ofMillis(50));
+        return new MongoIndexInitializer(mongoClient, URI, List.of(entities));
     }
 
     private Bson onlyKeys() {
@@ -174,23 +175,21 @@ class MongoIndexInitializerTest {
     }
 
     @Test
-    @DisplayName("a server that never answers is waited for once, not once per index")
-    void silentServerStopsTheAttempt() {
-        when(collection.createIndex(any(Bson.class), any(IndexOptions.class))).thenReturn(Mono.never());
+    @DisplayName("the driver gives up on an unreachable server before the wait for one index ends")
+    void theDriverAnswersFirst() {
+        long driver = MongoClientSettings.builder().build().getClusterSettings().getServerSelectionTimeout(TimeUnit.SECONDS);
 
-        initializer(entity(Optional.of("widgets"), List.of(index("a"), index("b")))).onApplicationEvent(startup);
-
-        verify(collection, times(1)).createIndex(any(Bson.class), any(IndexOptions.class));
+        assertTrue(MongoIndexInitializer.TIMEOUT.toSeconds() > driver);
     }
 
     @Test
     @DisplayName("constructor and event guards")
     void guards() {
         List<BeanIntrospection<Object>> none = List.of();
-        assertThrows(NullPointerException.class, () -> new MongoIndexInitializer(null, URI, none, Duration.ZERO));
-        assertThrows(NullPointerException.class, () -> new MongoIndexInitializer(mongoClient, null, none, Duration.ZERO));
-        assertThrows(NullPointerException.class, () -> new MongoIndexInitializer(mongoClient, URI, null, Duration.ZERO));
-        assertThrows(NullPointerException.class, () -> new MongoIndexInitializer(mongoClient, URI, none, Duration.ZERO).onApplicationEvent(null));
+        assertThrows(NullPointerException.class, () -> new MongoIndexInitializer(null, URI, none));
+        assertThrows(NullPointerException.class, () -> new MongoIndexInitializer(mongoClient, null, none));
+        assertThrows(NullPointerException.class, () -> new MongoIndexInitializer(mongoClient, URI, null));
+        assertThrows(NullPointerException.class, () -> new MongoIndexInitializer(mongoClient, URI, none).onApplicationEvent(null));
     }
 
     @Test

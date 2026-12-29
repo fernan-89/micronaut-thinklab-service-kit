@@ -37,6 +37,14 @@ specific to a service; it was a convention written down 36 times. The rest had d
 6. The handlers and the clock are `@Secondary`. A service that still has its own copy keeps using it, so adopting 0.7.0
    and deleting the copies are two separate steps and services can move one at a time.
 7. A date that cannot be read answers 400 everywhere.
+8. **What failed inside stays inside.** A 500 says that the service failed and nothing else; the class and the message of
+   the exception, which can hold an address or a query, go only to the log, under the trace id of the request. In a 400,
+   the message of an `IllegalArgumentException` is repeated only when ThinkLab's own code (`com.thinklab.*`) threw it. The
+   JDK's and the libraries' messages carry the refused value or details of their own, so they become "A value is not in
+   the format it must have."
+9. A `ProblemExtension` that fails loses its members; the answer to the business rule stands.
+10. An answer with no body from the Hash Token Registry is a failure. Before, it ended the use case without an error and
+    without creating anything.
 
 ## Consequences
 - A new service writes its exceptions with their codes and nothing else; a correction to the error answers is made once.
@@ -44,5 +52,7 @@ specific to a service; it was a convention written down 36 times. The rest had d
   a small test of the status of each of its exceptions.
 - For the 21 services in the first point above, an unreadable date changes from 500 to 400. For the two in the last
   point, the validation message loses the word "payload".
-- `debug_info`, which puts the class and message of an unexpected failure in the 500 answer, is kept as it was. Whether it
-  should reach callers at all is a separate decision, and can now be made in one place.
+- `debug_info`, which put the class and message of an unexpected failure in the 500 answers of all 36 services, is gone.
+  No screen, smoke script or Postman suite of the platform read it. Whoever needs the cause looks for the request in the
+  log.
+- An id that is not a UUID no longer comes back with the text that was sent.

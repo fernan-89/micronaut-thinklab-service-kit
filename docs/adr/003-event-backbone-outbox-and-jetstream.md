@@ -168,3 +168,14 @@ append inside a boundary that fails is rolled back. 0.4.2 should not be used wit
 producer that calls `append` inside `@Transactional` (party-authentication's `UserCreationWriter`) must
 move to 0.4.3.
 
+## Addendum (0.7.0): the broker is a soft dependency from the first second
+The decision above was only half true: `NatsStreamInitializer` contained its own failure, but building it opened the
+connection, and that failure stopped the application context. A service with events on did not start while NATS was down.
+
+- `NatsEventPublisher` and `NatsStreamInitializer` now receive a `Provider`, so the connection is opened at first use and
+  tried again at the next one.
+- The stream is ensured at startup and then every `thinklab.events.stream-retry` (default `30s`) until it exists. A broker
+  that comes up after the service would otherwise have no stream, and refuse every publish until a restart.
+- The id of the outbox event is the JetStream message id. When the relay repeats an event after a crash between publishing
+  and `markPublished`, JetStream drops the copy if it arrives within the stream's duplicate window (two minutes by
+  default). Delivery is still at-least-once: consumers stay idempotent.

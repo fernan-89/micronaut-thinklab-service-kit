@@ -54,22 +54,23 @@ import java.util.Objects;
 public class MongoIndexInitializer implements ApplicationEventListener<StartupEvent> {
 
     private static final Logger log = LoggerFactory.getLogger(MongoIndexInitializer.class);
-    /** Longer than the driver's own 30 seconds to find a server, so its answer normally comes first. */
-    private static final Duration TIMEOUT = Duration.ofSeconds(35);
+    /**
+     * Longer than the driver takes to give up on finding a server, so an unreachable one ends the whole attempt. When both
+     * were 30 seconds the wait could win, and startup went on to wait again for each remaining index.
+     */
+    static final Duration TIMEOUT = Duration.ofSeconds(35);
 
     private final MongoClient mongoClient;
     private final String database;
     private final Collection<BeanIntrospection<Object>> entities;
-    private final Duration timeout;
 
     @Inject
     public MongoIndexInitializer(MongoClient mongoClient, @Property(name = "mongodb.uri") String mongoUri) {
-        this(mongoClient, mongoUri, BeanIntrospector.SHARED.findIntrospections(MappedEntity.class), TIMEOUT);
+        this(mongoClient, mongoUri, BeanIntrospector.SHARED.findIntrospections(MappedEntity.class));
     }
 
-    /** Test seam: the entity introspections to scan and how long one index may take. */
-    MongoIndexInitializer(MongoClient mongoClient, String mongoUri, Collection<BeanIntrospection<Object>> entities, Duration timeout) {
-        this.timeout = timeout;
+    /** Test seam: the entity introspections to scan. */
+    MongoIndexInitializer(MongoClient mongoClient, String mongoUri, Collection<BeanIntrospection<Object>> entities) {
         this.mongoClient = Objects.requireNonNull(mongoClient, "Infrastructure constraint violated: MongoClient cannot be null.");
         this.database = new ConnectionString(Objects.requireNonNull(mongoUri, "Infrastructure constraint violated: mongodb.uri cannot be null.")).getDatabase();
         this.entities = Objects.requireNonNull(entities, "Infrastructure constraint violated: entities cannot be null.");
@@ -98,8 +99,7 @@ public class MongoIndexInitializer implements ApplicationEventListener<StartupEv
                 .orElseGet(() -> entity.getBeanType().getSimpleName());
         try {
             String created = Mono.from(mongoClient.getDatabase(database).getCollection(collection).createIndex(keys, options))
-                    .timeout(timeout, Mono.error(() -> new MongoTimeoutException("No answer within " + timeout + ".")))
-                    .block();
+                    .block(TIMEOUT);
             log.info("[MONGO_INDEXES] Ensured index [{}] {} on [{}.{}]", created, keys.toJson(), database, collection);
         } catch (MongoTimeoutException e) {
             throw e;

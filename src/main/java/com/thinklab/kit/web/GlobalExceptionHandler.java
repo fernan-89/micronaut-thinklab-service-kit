@@ -95,7 +95,7 @@ public class GlobalExceptionHandler implements ExceptionHandler<Throwable, HttpR
         }
         log.error("[ACTION: GLOBAL_EXCEPTION_HANDLER] [PATH: {}] - CRITICAL: Unhandled technical failure encountered in pipeline: {}",
                 path, exception.getMessage(), exception);
-        return technicalProblem(exception, path);
+        return technicalProblem(path);
     }
 
     @SuppressWarnings("rawtypes")
@@ -140,11 +140,10 @@ public class GlobalExceptionHandler implements ExceptionHandler<Throwable, HttpR
                 "The request failed structural validation constraints: " + message, path));
     }
 
-    private static HttpResponse<Map<String, Object>> technicalProblem(Throwable exception, String path) {
-        Map<String, Object> problem = problem("ERR-INTERNAL-00500", HttpStatus.INTERNAL_SERVER_ERROR,
-                "An unexpected technical failure occurred within the processing pipeline.", path);
-        problem.put("debug_info", exception.getClass().getSimpleName() + ": " + exception.getMessage());
-        return HttpResponse.serverError(problem);
+    /** Takes no exception on purpose: its message can hold an address or a query, so only the log gets it. */
+    private static HttpResponse<Map<String, Object>> technicalProblem(String path) {
+        return HttpResponse.serverError(problem("ERR-INTERNAL-00500", HttpStatus.INTERNAL_SERVER_ERROR,
+                "An unexpected technical failure occurred within the processing pipeline.", path));
     }
 
     private static Map<String, Object> problem(String code, HttpStatus status, String detail, String path) {

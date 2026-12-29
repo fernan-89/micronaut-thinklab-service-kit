@@ -36,6 +36,8 @@ jobs:
       # day someone needs a new service. Its tests are the ones it is born with, on a real MongoDB, with the 100% gate.
       - name: Create a service - the names and what is refused
         run: scripts/new-service-test.sh
+      - name: Raise the kit in a service - what changes and what is left
+        run: scripts/raise-kit-test.sh
       - name: Create a service - build it, test it and pack its image
         run: |
           mkdir -p "$RUNNER_TEMP/workspace"

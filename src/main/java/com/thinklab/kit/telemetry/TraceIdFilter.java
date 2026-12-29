@@ -19,8 +19,6 @@ import reactor.util.context.Context;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.time.Duration;
-import java.util.UUID;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -50,10 +48,6 @@ import java.util.regex.Pattern;
 public class TraceIdFilter implements HttpServerFilter {
 
     private static final String FORWARDED_FOR_HEADER = "X-Forwarded-For";
-    private static final String W3C_TRACE_PARENT_HEADER = "traceparent";
-    private static final String B3_TRACE_ID_HEADER = "X-B3-TraceId";
-    /** version-traceId-parentId-flags; a later version may append more after another dash. */
-    private static final Pattern W3C_TRACE_PARENT = Pattern.compile("\\p{XDigit}{2}-(\\p{XDigit}{32})-\\p{XDigit}{16}-\\p{XDigit}{2}");
 
     private static final String IPV4_OCTET = "(25[0-5]|2[0-4]\\d|1?\\d?\\d)";
     /** An address and nothing else, so that looking it up can only be a reverse lookup. */
@@ -64,7 +58,7 @@ public class TraceIdFilter implements HttpServerFilter {
             Pattern.compile("127\\.|0\\.0\\.0\\.0$|10\\.|192\\.168\\.|172\\.(1[6-9]|2\\d|3[01])\\.|(::1|0:0:0:0:0:0:0:1)$");
     private static final Duration LOOKUP_TIMEOUT = Duration.ofMillis(500);
 
-    private static final String MDC_TRACE_KEY = "traceId";
+    private static final String MDC_TRACE_KEY = RequestTrace.KEY;
     private static final String MDC_CLIENT_IP_KEY = "clientIp";
     private static final String MDC_USER_AGENT_KEY = "userAgent";
     private static final String MDC_VIRTUAL_HOST_KEY = "virtualHost";
@@ -90,7 +84,7 @@ public class TraceIdFilter implements HttpServerFilter {
     @Override
     @NonNull
     public Publisher<MutableHttpResponse<?>> doFilter(@NonNull HttpRequest<?> request, @NonNull ServerFilterChain chain) {
-        String traceId = resolveTraceId(request);
+        String traceId = RequestTrace.idOf(request);
 
         String virtualHost = request.getHeaders().get("Host");
         virtualHost = (virtualHost == null || virtualHost.isBlank()) ? "unknown-host" : virtualHost;
@@ -132,7 +126,6 @@ public class TraceIdFilter implements HttpServerFilter {
                             MDC.put(MDC_CLIENT_ORIGIN_KEY, finalClientOrigin);
                             MDC.put(MDC_EXTERNAL_HOST_KEY, externalHost);
 
-                            request.setAttribute(MDC_TRACE_KEY, finalTraceId);
                             request.setAttribute(MDC_CLIENT_IP_KEY, finalClientIp);
                             request.setAttribute(MDC_USER_AGENT_KEY, finalUserAgent);
                             request.setAttribute(MDC_VIRTUAL_HOST_KEY, finalVirtualHost);
@@ -157,28 +150,6 @@ public class TraceIdFilter implements HttpServerFilter {
                                         .put(MDC_EXTERNAL_HOST_KEY, externalHost)
                         )
                 );
-    }
-
-    private String resolveTraceId(HttpRequest<?> request) {
-        String traceparent = request.getHeaders().get(W3C_TRACE_PARENT_HEADER);
-        if (traceparent != null) {
-            Matcher w3c = W3C_TRACE_PARENT.matcher(traceparent);
-            if (w3c.lookingAt()) {
-                return w3c.group(1);
-            }
-        }
-
-        String b3TraceId = request.getHeaders().get(B3_TRACE_ID_HEADER);
-        if (b3TraceId != null && !b3TraceId.isBlank()) {
-            return b3TraceId;
-        }
-
-        String mdcTraceId = MDC.get(MDC_TRACE_KEY);
-        if (mdcTraceId != null && !mdcTraceId.isBlank()) {
-            return mdcTraceId;
-        }
-
-        return "UNTRACED-" + UUID.randomUUID().toString().substring(0, 8);
     }
 
     /**

@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class HttpTransportTest {
@@ -63,5 +64,12 @@ class HttpTransportTest {
                     put("x", "a b&c");
                 }}));
         assertThrows(IOException.class, () -> transport.postForm(base + "/boom", Map.of("a", "b")));
+    }
+
+    @Test
+    @DisplayName("a 4xx is told apart from a failure on the other side: trying again would not help")
+    void refused() {
+        assertThrows(HttpTransport.RefusedException.class, () -> transport.get(base + "/nowhere"));
+        assertFalse(assertThrows(IOException.class, () -> transport.get(base + "/boom")) instanceof HttpTransport.RefusedException);
     }
 }

@@ -10,19 +10,23 @@ classes, with drift already observed) so it is written, tested and fixed **once*
 |---|---|---|
 | `com.thinklab.kit.telemetry` | `TraceIdFilter` | W3C `traceparent` extraction, PII-safe client IP, MDC population, async reverse DNS |
 | `com.thinklab.kit.telemetry` | `ReactorMdcBridge` | Reactor hook that carries the MDC across thread hops (`register()` from `main`) |
-| `com.thinklab.kit.health` | `ExternalEndpointsHealthIndicator` | Startup warm-up and readiness probe of `warmup.endpoints.*` dependencies |
+| `com.thinklab.kit.health` | `ExternalEndpointsHealthIndicator` | Startup warm-up of the `warmup.endpoints.*` dependencies; a missing one shows as `DEGRADED`, never `DOWN` |
+| `com.thinklab.kit.health` | `DiscreetHealthAggregator` | Keeps the reason of a failed check in the log: the health routes are public |
 | `com.thinklab.kit.health` | `MongoWarmupObserver` | Startup SDAM warm-up with progressive back-off and fail-fast shutdown |
 | `com.thinklab.kit.health` | `ApplicationShutdownObserver` | Structured teardown telemetry |
 | `com.thinklab.kit.promises` | `Promise` / `PromiseResponse` / `PromiseSelection` | The answer of `promises/retrieve`, the same in every registry (platform ADR-001) |
 | `com.thinklab.kit.events` | `OutboxStore` / `OutboxMongoStore` | Transactional-outbox storage (generic, Mongo-backed) |
 | `com.thinklab.kit.events` | `EventPublisher` / `NatsEventPublisher` | Publishes a relayed event to NATS JetStream |
-| `com.thinklab.kit.events` | `OutboxRelay` / `NatsStreamInitializer` | Scheduled outbox-to-broker relay; idempotent stream bootstrap |
-| `com.thinklab.kit.domain` | `BusinessException` / `HashServicePort` | Plain Java base of every business error; port to the Hash Token Registry |
-| `com.thinklab.kit.web` | `GlobalExceptionHandler` / `ValidationExceptionHandler` / `ProblemExtension` | RFC 7807 answer to every exception |
+| `com.thinklab.kit.events` | `OutboxRelay` / `NatsStreamInitializer` / `OutboxIndexInitializer` | Scheduled outbox-to-broker relay; idempotent stream and index bootstrap |
+| `com.thinklab.kit.events` | `EventConsumers` / `EventHandler` | Durable subscription, with the platform's rule for a message that fails |
+| `com.thinklab.kit.domain` | `BusinessException` / `DependencyUnavailableException` / `HashServicePort` | Plain Java base of every business error; the 503 for a dependency that is down; port to the Hash Token Registry |
+| `com.thinklab.kit.web` | `GlobalExceptionHandler` / `ValidationExceptionHandler` / `MongoExceptionHandler` / `ProblemExtension` | RFC 7807 answer to every exception |
+| `com.thinklab.kit.web` | `ProblemErrorResponseProcessor` | The same answer to the errors Micronaut finds before a use case (no such route, unreadable input) |
+| `com.thinklab.kit.client` | `DependencyFailures` | Tells a dependency that is down (503) from one that refused the call |
 | `com.thinklab.kit.hash` | `HashServiceAdapter` | Sovereign ids and hashes from the Hash Token Registry |
 | `com.thinklab.kit.time` | `ClockConfig` | The UTC `Clock` bean |
 
-Beans are discovered automatically (`@Singleton` / `@Filter`); the two health classes are disabled in the
+Beans are discovered automatically (`@Singleton` / `@Filter`); the warm-up health classes are disabled in the
 `test` environment. `MongoWarmupObserver` needs `mongodb.uri` and a reactive `MongoClient` bean, so the
 kit declares the Mongo driver `compileOnly` and each service supplies it.
 
@@ -70,9 +74,17 @@ looked up by `kid`) required outside `thinklab.security.public-paths`, role-base
 (`Role`), and `X-Tenant-Id` / `X-Executor` / `X-Role` derived from the token (a conflicting tenant header is
 403; `SERVICE` tokens act for any tenant). `Role` is deliberately coarse (method-based only): `VIEWER` reads,
 `OPERATOR`/`REQUESTER` read and write but never delete, `ADMIN`/`SERVICE` do everything. `REQUESTER` (Journey 6,
-self-service ticket filing) gets the same method envelope as `OPERATOR` on purpose - resource-level scoping
-("only see your own tickets, never internal notes") is each owning service's job, comparing the token-derived
-`X-Executor` against the resource's own requester id, not this enum's.
+self-service ticket filing) is refused everywhere except on the routes the service lists (0.8.0,
+[ADR-011](docs/adr/011-a-requester-only-reaches-what-a-service-lists.md)); seeing only one's own tickets is still each owning
+service's job, comparing the token-derived `X-Executor` against the resource's own requester id.
+
+```yaml
+thinklab:
+  security:
+    requester-routes:
+      - GET /it-knowledge-base/v1/*/retrieve
+      - POST /it-service-request/v1/initiate
+```
 
 The trust model is asymmetric: only the token **issuer** (the authentication service) holds a private key and
 uses `JwtSigner` to mint tokens; every other service only **verifies**, with `JwtVerifier` and `KeyProvider`
@@ -80,7 +92,8 @@ resolving public keys from a static `thinklab.security.public-key` or fetched la
 `thinklab.security.jwks-url`. `LocalKeyStore` is the issuer's own EC P-256 key
 (`thinklab.security.private-key`, a JWK; an ephemeral key is generated when unset — development only).
 `RevocationList` + `RevocationPoller` (`thinklab.security.revocation-url`) let a session be revoked before its
-access token would otherwise expire. `ServiceTokenClientFilter` attaches a service-to-service token obtained
+access token would otherwise expire. `ServiceTokenClientFilter` attaches a service-to-service token to every
+call between services (0.8.0: it names the clients one by one, [ADR-010](docs/adr/010-a-service-token-on-every-internal-call.md)), obtained
 through `ServiceTokenProvider`; the default `ClientCredentialsTokenProvider` calls the issuer's
 `thinklab.security.token-url` (client id/secret), while the issuer itself replaces that bean with a local
 signer (see the authentication service's `LocalServiceTokenProvider`). Errors: `ERR-AUTH-00401` /
@@ -113,6 +126,20 @@ philosophy as the Mongo driver) and `mongodb.uri` + a reactive `MongoClient` bea
 `NoopOutboxStore` (`@Secondary`) is the fallback bean when `OutboxMongoStore` is not active, so turning
 the event backbone on or off never changes a use case's constructor.
 
+An event the broker refuses ten times (`thinklab.events.relay-max-attempts`) is set aside on its own document, with the reason; a message
+a consumer cannot process ten times goes to `parked_events`. Both log `[EVENTS_PARKED]` and add to `thinklab_events_parked_total`; an outage
+never counts. A published event is deleted after 7 days (0.8.0, [ADR-009](docs/adr/009-set-aside-the-events-that-keep-failing.md)).
+
+```java
+@Singleton
+@Requires(property = "thinklab.events.enabled", value = "true")
+class WorkOrderSubscription implements ApplicationEventListener<StartupEvent> {
+    public void onApplicationEvent(StartupEvent event) {
+        consumers.subscribe("it-asset-registry-worker", "it-hardware-maintenance.workorder.*", handler);
+    }
+}
+```
+
 ## MongoDB indexes (0.5.0)
 
 `MongoIndexInitializer` creates, on startup, the indexes each `@MappedEntity` declares with
@@ -142,6 +169,10 @@ Inject `HashServicePort` for sovereign ids and hashes. It needs `micronaut.http.
 caller after `micronaut.application.name`. The handlers and the `Clock` are `@Secondary`: a service's own bean of the same
 kind wins, so the kit can be adopted before the service's copies are deleted. The error handlers need
 `micronaut-validation` in the service.
+
+A dependency that does not answer is a 503 with `Retry-After`, never a 500 (0.8.0,
+[ADR-007](docs/adr/007-one-error-format-and-503-for-a-dependency-that-is-down.md)). The hash client and MongoDB already do it; an adapter
+of the service does it with `.onErrorMap(failure -> DependencyFailures.translate("The asset registry", failure))`.
 
 Every error answer carries the `trace_id` of the request. A 500 never says what failed: the log does, under that id. In a 400, only the messages of ThinkLab's own
 `IllegalArgumentException`s are repeated to the caller.

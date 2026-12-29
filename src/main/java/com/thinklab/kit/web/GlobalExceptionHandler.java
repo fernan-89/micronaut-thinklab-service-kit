@@ -1,11 +1,14 @@
 package com.thinklab.kit.web;
 
 import com.thinklab.kit.domain.BusinessException;
+import com.thinklab.kit.domain.DependencyUnavailableException;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.context.annotation.Secondary;
+import io.micronaut.http.HttpHeaders;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MutableHttpResponse;
 import io.micronaut.http.annotation.Produces;
 import io.micronaut.http.server.exceptions.ExceptionHandler;
 import jakarta.inject.Singleton;
@@ -14,14 +17,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 
-import java.time.Instant;
 import java.time.format.DateTimeParseException;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -52,9 +51,11 @@ public class GlobalExceptionHandler implements ExceptionHandler<Throwable, HttpR
             "A date must be written as YYYY-MM-DD and a moment as an ISO-8601 instant (2026-10-18T10:00:00Z).";
     private static final String UNREADABLE_VALUE_MESSAGE = "A value is not in the format it must have.";
     private static final String PLATFORM_PACKAGE = "com.thinklab.";
-    private static final String PROBLEM_TYPE_BASE_URI = "https://api.thinklab.com/errors/";
-    private static final String MDC_TRACE_KEY = "traceId";
-    private static final String TRACE_ID_HEADER = "X-Trace-Id";
+    static final String TECHNICAL_CODE = "ERR-INTERNAL-00500";
+    static final String TECHNICAL_DETAIL = "An unexpected technical failure occurred within the processing pipeline.";
+    static final String VALIDATION_DETAIL = "The request failed structural validation constraints: ";
+    /** How long a caller should wait before it tries again when a dependency is down. */
+    private static final String RETRY_AFTER_SECONDS = "5";
 
     private final List<ProblemExtension> extensions;
 
@@ -68,16 +69,21 @@ public class GlobalExceptionHandler implements ExceptionHandler<Throwable, HttpR
         Objects.requireNonNull(request, "HTTP request context cannot be null.");
         Objects.requireNonNull(exception, "Caught exception cannot be null.");
 
-        String traceId = traceIdOf(request);
-        MDC.put(MDC_TRACE_KEY, traceId);
+        String traceId = RequestTrace.idOf(request);
+        MDC.put(RequestTrace.KEY, traceId);
         try {
             return answer(request.getPath(), traceId, exception);
         } finally {
-            MDC.remove(MDC_TRACE_KEY);
+            MDC.remove(RequestTrace.KEY);
         }
     }
 
     private HttpResponse<Map<String, Object>> answer(String path, String traceId, Throwable exception) {
+        if (exception instanceof DependencyUnavailableException unavailable) {
+            // Kept with its cause: the answer never says what failed, only this line does.
+            log.error("[ACTION: GLOBAL_EXCEPTION_HANDLER] [PATH: {}] - A dependency is down: {}", path, unavailable.getMessage(), unavailable);
+            return businessProblem(unavailable, path, traceId).header(HttpHeaders.RETRY_AFTER, RETRY_AFTER_SECONDS);
+        }
         if (exception instanceof BusinessException business) {
             log.info("[ACTION: GLOBAL_EXCEPTION_HANDLER] [PATH: {}] [CODE: {}] - Business rule violation intercepted: {}",
                     path, business.getErrorCode(), business.getMessage());
@@ -101,14 +107,6 @@ public class GlobalExceptionHandler implements ExceptionHandler<Throwable, HttpR
         log.error("[ACTION: GLOBAL_EXCEPTION_HANDLER] [PATH: {}] - CRITICAL: Unhandled technical failure encountered in pipeline: {}",
                 path, exception.getMessage(), exception);
         return technicalProblem(path, traceId);
-    }
-
-    @SuppressWarnings("rawtypes")
-    private static String traceIdOf(HttpRequest request) {
-        HttpRequest<?> typed = request;
-        String traceId = typed.getAttribute(MDC_TRACE_KEY, String.class)
-                .orElseGet(() -> typed.getHeaders().get(TRACE_ID_HEADER));
-        return traceId == null || traceId.isBlank() ? UUID.randomUUID().toString() : traceId;
     }
 
     /**
@@ -145,9 +143,9 @@ public class GlobalExceptionHandler implements ExceptionHandler<Throwable, HttpR
         }
     }
 
-    private HttpResponse<Map<String, Object>> businessProblem(BusinessException exception, String path, String traceId) {
+    private MutableHttpResponse<Map<String, Object>> businessProblem(BusinessException exception, String path, String traceId) {
         HttpStatus status = statusOf(exception.getErrorCode());
-        Map<String, Object> problem = problem(exception.getErrorCode(), status, exception.getMessage(), path, traceId);
+        Map<String, Object> problem = ProblemDocument.of(status, exception.getErrorCode(), exception.getMessage(), path, traceId);
         extensions.forEach(extension -> membersOf(extension, exception).forEach(problem::putIfAbsent));
         return HttpResponse.<Map<String, Object>>status(status).body(problem);
     }
@@ -165,26 +163,13 @@ public class GlobalExceptionHandler implements ExceptionHandler<Throwable, HttpR
     }
 
     private static HttpResponse<Map<String, Object>> validationProblem(String message, String path, String traceId) {
-        return HttpResponse.badRequest(problem("ERR-VALIDATION-00400", HttpStatus.BAD_REQUEST,
-                "The request failed structural validation constraints: " + message, path, traceId));
+        return HttpResponse.badRequest(ProblemDocument.of(HttpStatus.BAD_REQUEST, "ERR-VALIDATION-00400",
+                VALIDATION_DETAIL + message, path, traceId));
     }
 
     /** Takes no exception on purpose: its message can hold an address or a query, so only the log gets it. */
     private static HttpResponse<Map<String, Object>> technicalProblem(String path, String traceId) {
-        return HttpResponse.serverError(problem("ERR-INTERNAL-00500", HttpStatus.INTERNAL_SERVER_ERROR,
-                "An unexpected technical failure occurred within the processing pipeline.", path, traceId));
-    }
-
-    private static Map<String, Object> problem(String code, HttpStatus status, String detail, String path, String traceId) {
-        Map<String, Object> problem = new LinkedHashMap<>();
-        problem.put("type", PROBLEM_TYPE_BASE_URI + code.toLowerCase(Locale.ROOT).replace('_', '-'));
-        problem.put("title", status.getReason());
-        problem.put("status", status.getCode());
-        problem.put("error_code", code);
-        problem.put("detail", detail);
-        problem.put("instance", path);
-        problem.put("timestamp", Instant.now().toString());
-        problem.put("trace_id", traceId);
-        return problem;
+        return HttpResponse.serverError(ProblemDocument.of(HttpStatus.INTERNAL_SERVER_ERROR, TECHNICAL_CODE,
+                TECHNICAL_DETAIL, path, traceId));
     }
 }

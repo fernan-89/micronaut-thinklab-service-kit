@@ -1,7 +1,11 @@
 package com.thinklab.kit.hash;
 
+import com.thinklab.kit.domain.DependencyUnavailableException;
 import com.thinklab.kit.hash.HashApiClient.HashTokenResponse;
 import com.thinklab.kit.hash.HashApiClient.InitiateHashRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.client.exceptions.HttpClientException;
+import io.micronaut.http.client.exceptions.HttpClientResponseException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -13,6 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -68,20 +73,36 @@ class HashServiceAdapterTest {
     }
 
     @Test
-    @DisplayName("a registry that cannot be reached is a dependency failure, with the cause kept for the log")
-    void failures() {
-        RuntimeException refused = new RuntimeException("connection refused");
+    @DisplayName("a registry that is down is a 503 the caller can try again, with the cause kept for the log")
+    void unavailable() {
+        HttpClientException refused = new HttpClientException("connection refused");
+        when(apiClient.initiate(any(), any(), any(), any())).thenReturn(Mono.error(refused));
+        HashServiceAdapter adapter = new HashServiceAdapter(apiClient, APPLICATION);
+
+        for (Mono<?> call : List.of(adapter.generateSovereignId("x"), adapter.hashSensitiveData("x"))) {
+            StepVerifier.create(call).expectErrorSatisfies(error -> {
+                assertInstanceOf(DependencyUnavailableException.class, error);
+                assertEquals("The Hash Token Registry is not answering right now. Try again in a moment.", error.getMessage());
+                assertEquals(refused, error.getCause());
+            }).verify();
+        }
+    }
+
+    @Test
+    @DisplayName("a registry that refuses what the kit sent is a defect of ours, with the cause kept for the log")
+    void refusal() {
+        RuntimeException refused = new HttpClientResponseException("Bad Request", HttpResponse.badRequest());
         when(apiClient.initiate(any(), any(), any(), any())).thenReturn(Mono.error(refused));
         HashServiceAdapter adapter = new HashServiceAdapter(apiClient, APPLICATION);
 
         StepVerifier.create(adapter.generateSovereignId("x")).expectErrorSatisfies(error -> {
             assertInstanceOf(IllegalStateException.class, error);
-            assertEquals("Dependency Failure: Hash Token Registry Service is currently unavailable", error.getMessage());
+            assertEquals("Dependency Failure: the Hash Token Registry did not issue an id", error.getMessage());
             assertEquals(refused, error.getCause());
         }).verify();
         StepVerifier.create(adapter.hashSensitiveData("x")).expectErrorSatisfies(error -> {
             assertInstanceOf(IllegalStateException.class, error);
-            assertEquals("Dependency Failure: Hash Token Registry cryptographic operations are unavailable", error.getMessage());
+            assertEquals("Dependency Failure: the Hash Token Registry did not hash the value", error.getMessage());
             assertEquals(refused, error.getCause());
         }).verify();
     }

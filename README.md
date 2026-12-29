@@ -10,7 +10,8 @@ classes, with drift already observed) so it is written, tested and fixed **once*
 |---|---|---|
 | `com.thinklab.kit.telemetry` | `TraceIdFilter` | W3C `traceparent` extraction, PII-safe client IP, MDC population, async reverse DNS |
 | `com.thinklab.kit.telemetry` | `ReactorMdcBridge` | Reactor hook that carries the MDC across thread hops (`register()` from `main`) |
-| `com.thinklab.kit.health` | `ExternalEndpointsHealthIndicator` | Startup warm-up and readiness probe of `warmup.endpoints.*` dependencies |
+| `com.thinklab.kit.health` | `ExternalEndpointsHealthIndicator` | Startup warm-up of the `warmup.endpoints.*` dependencies; a missing one shows as `DEGRADED`, never `DOWN` |
+| `com.thinklab.kit.health` | `DiscreetHealthAggregator` | Keeps the reason of a failed check in the log: the health routes are public |
 | `com.thinklab.kit.health` | `MongoWarmupObserver` | Startup SDAM warm-up with progressive back-off and fail-fast shutdown |
 | `com.thinklab.kit.health` | `ApplicationShutdownObserver` | Structured teardown telemetry |
 | `com.thinklab.kit.events` | `OutboxStore` / `OutboxMongoStore` | Transactional-outbox storage (generic, Mongo-backed) |
@@ -21,7 +22,7 @@ classes, with drift already observed) so it is written, tested and fixed **once*
 | `com.thinklab.kit.hash` | `HashServiceAdapter` | Sovereign ids and hashes from the Hash Token Registry |
 | `com.thinklab.kit.time` | `ClockConfig` | The UTC `Clock` bean |
 
-Beans are discovered automatically (`@Singleton` / `@Filter`); the two health classes are disabled in the
+Beans are discovered automatically (`@Singleton` / `@Filter`); the warm-up health classes are disabled in the
 `test` environment. `MongoWarmupObserver` needs `mongodb.uri` and a reactive `MongoClient` bean, so the
 kit declares the Mongo driver `compileOnly` and each service supplies it.
 

@@ -29,6 +29,9 @@ jobs:
       # NATS JetStream). GitHub-hosted runners provide the Docker daemon the integration suite needs.
       - name: Build and test
         run: ./gradlew clean check --console=plain
+      # What the release job will publish, built here: a publication that is broken must not wait for the release to show.
+      - name: Build what is published
+        run: ./gradlew publishToMavenLocal --console=plain
       - name: Upload test and coverage reports
         if: failure()
         uses: actions/upload-artifact@v7

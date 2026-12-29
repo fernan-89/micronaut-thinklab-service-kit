@@ -17,6 +17,9 @@ classes, with drift already observed) so it is written, tested and fixed **once*
 | `com.thinklab.kit.data` | `ServiceDatabase` / `MongoFailures` | The service's own database for adapters that use the driver; which failure is a duplicate key |
 | `com.thinklab.kit.data` | `DeclaredIndexes` / `DeclaredIndexInitializer` | The indexes of a collection, declared as a bean and created at startup |
 | `com.thinklab.kit.promises` | `Promise` / `PromiseResponse` / `PromiseSelection` | The answer of `promises/retrieve`, the same in every registry (platform ADR-001) |
+| `com.thinklab.kit.startup` | `ServiceLauncher` / `ServiceDefaults` | The whole `main` of a service; the settings every service has in common |
+| `thinklab/logback-base.xml` | (resource) | The log configuration a service includes |
+| `com.thinklab.kit.test` | `Containers` / `ErrorContract` / `ServiceSettingsContract` | For the tests of a service, published apart (see Tests of a service) |
 | `com.thinklab.kit.events` | `OutboxStore` / `OutboxMongoStore` | Transactional-outbox storage (generic, Mongo-backed) |
 | `com.thinklab.kit.events` | `EventPublisher` / `NatsEventPublisher` | Publishes a relayed event to NATS JetStream |
 | `com.thinklab.kit.events` | `OutboxRelay` / `NatsStreamInitializer` | Scheduled outbox-to-broker relay; idempotent stream bootstrap |
@@ -68,6 +71,49 @@ JetStream, and the declared MongoDB indexes being created.
 Bump `version` in `build.gradle` in the PR. When it merges, CI publishes that version to GitHub Packages
 and creates the `v<version>` tag and GitHub release. A merge that does not change the version publishes
 nothing. Do not push `v*` tags by hand.
+
+## Build of a service (0.8.0)
+
+The whole build of a service with a database ([ADR-015](docs/adr/015-one-build-and-one-ci-for-every-service.md)); one without uses
+`com.thinklab.service`:
+
+```groovy
+// settings.gradle
+pluginManagement {
+    repositories {
+        mavenLocal()
+        gradlePluginPortal()
+        maven {
+            url = uri('https://maven.pkg.github.com/fernan-89/micronaut-thinklab-service-kit')
+            credentials {
+                username = System.getenv('GITHUB_ACTOR')
+                password = System.getenv('GITHUB_TOKEN')
+            }
+        }
+    }
+}
+
+// build.gradle
+plugins {
+    id 'com.thinklab.mongodb-service' version '0.8.0'
+}
+
+version = '0.1.0-SNAPSHOT'
+```
+
+Its CI calls `.github/workflows/service-ci.yml` of this repository at the same version.
+
+## Tests of a service (0.8.0)
+
+```groovy
+testImplementation testFixtures("com.thinklab:micronaut-thinklab-service-kit:${kitVersion}")
+```
+
+- `Containers.mongoUri("x_it")` and `Containers.natsUrl()`: the real MongoDB and NATS, one of each per JVM.
+- `ErrorContract.assertAnswered(exception, HttpStatus.CONFLICT, "ERR-AST-00409")`: what a caller receives for an exception.
+- `class SettingsTest extends ServiceSettingsContract {}`: the mistakes in `application.yml` that only show with the whole platform.
+
+None of it reaches the service itself ([ADR-014](docs/adr/014-a-test-kit-next-to-the-kit.md)).
 
 ## Security (0.3.0, `Role.REQUESTER` added in 0.5.1)
 

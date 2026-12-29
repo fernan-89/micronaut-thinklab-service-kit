@@ -2,6 +2,7 @@ package com.thinklab.kit.startup;
 
 import com.thinklab.kit.support.HostInfo;
 import com.thinklab.kit.telemetry.ReactorMdcBridge;
+import io.micronaut.context.ApplicationContext;
 import io.micronaut.runtime.Micronaut;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,9 +22,9 @@ public final class ServiceLauncher {
     }
 
     /** Returns only when the service stops. One that cannot start is logged by Micronaut, which ends the process with a 1. */
-    public static void run(Class<?> service, String... args) {
+    public static ApplicationContext run(Class<?> service, String... args) {
         prepare();
-        Micronaut.run(service, args);
+        return Micronaut.run(service, args);
     }
 
     static void prepare() {

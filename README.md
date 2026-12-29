@@ -16,6 +16,10 @@ classes, with drift already observed) so it is written, tested and fixed **once*
 | `com.thinklab.kit.events` | `OutboxStore` / `OutboxMongoStore` | Transactional-outbox storage (generic, Mongo-backed) |
 | `com.thinklab.kit.events` | `EventPublisher` / `NatsEventPublisher` | Publishes a relayed event to NATS JetStream |
 | `com.thinklab.kit.events` | `OutboxRelay` / `NatsStreamInitializer` | Scheduled outbox-to-broker relay; idempotent stream bootstrap |
+| `com.thinklab.kit.domain` | `BusinessException` / `HashServicePort` | Plain Java base of every business error; port to the Hash Token Registry |
+| `com.thinklab.kit.web` | `GlobalExceptionHandler` / `ValidationExceptionHandler` / `ProblemExtension` | RFC 7807 answer to every exception |
+| `com.thinklab.kit.hash` | `HashServiceAdapter` | Sovereign ids and hashes from the Hash Token Registry |
+| `com.thinklab.kit.time` | `ClockConfig` | The UTC `Clock` bean |
 
 Beans are discovered automatically (`@Singleton` / `@Filter`); the two health classes are disabled in the
 `test` environment. `MongoWarmupObserver` needs `mongodb.uri` and a reactive `MongoClient` bean, so the
@@ -32,7 +36,7 @@ repositories {
         credentials { username = System.getenv('GITHUB_ACTOR'); password = System.getenv('GITHUB_TOKEN') }
     }
 }
-dependencies { implementation 'com.thinklab:micronaut-thinklab-service-kit:0.6.0' }
+dependencies { implementation 'com.thinklab:micronaut-thinklab-service-kit:0.7.0' }
 ```
 
 and in `Application.main`: `com.thinklab.kit.telemetry.ReactorMdcBridge.register();`.
@@ -115,6 +119,28 @@ the event backbone on or off never changes a use case's constructor.
 ([ADR-005](docs/adr/005-create-declared-mongodb-indexes.md)). It is on by default wherever a `MongoClient`
 and Micronaut Data are present and fails open. Set `thinklab.mongo.create-indexes: false` in unit-test
 contexts that have no MongoDB.
+
+## Error answers, hash client and clock (0.7.0)
+
+A business error extends `com.thinklab.kit.domain.BusinessException` and carries a code in the form
+`ERR-<DOMAIN>-00<HTTP status>`. `GlobalExceptionHandler` answers with the status the code ends in (409 when it does not
+end in one), so there is no mapping to write ([ADR-006](docs/adr/006-shared-error-answers-hash-client-and-clock.md)).
+To add a member to the problem document of some errors, declare a bean:
+
+```java
+@Singleton
+public class ViolationsProblemExtension implements ProblemExtension {
+    @Override
+    public Map<String, Object> membersFor(BusinessException exception) {
+        return exception instanceof SpecificationValidationException invalid ? Map.of("violations", invalid.getViolations()) : Map.of();
+    }
+}
+```
+
+Inject `HashServicePort` for sovereign ids and hashes. It needs `micronaut.http.services.hash-service.url`, and names the
+caller after `micronaut.application.name`. The handlers and the `Clock` are `@Secondary`: a service's own bean of the same
+kind wins, so the kit can be adopted before the service's copies are deleted. The error handlers need
+`micronaut-validation` in the service.
 
 ## Versioning
 

@@ -17,6 +17,7 @@ applied five times. The blueprint's coverage gap (66-85%) sat almost entirely in
    owns its runtime.
 4. Domain-specific code stays out of the kit. `GlobalExceptionHandler` maps service-specific error codes
    and remains per service; each service keeps its own `ValidationExceptionHandler` that delegates to it.
+   *(Replaced by [ADR-006](006-shared-error-answers-hash-client-and-clock.md) in 0.7.0.)*
 5. Distribution: `mavenLocal()` for local development, GitHub Packages for CI.
 
 ## Consequences

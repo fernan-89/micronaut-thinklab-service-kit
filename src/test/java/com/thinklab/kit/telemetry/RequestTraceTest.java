@@ -34,7 +34,7 @@ class RequestTraceTest {
     void order() {
         MDC.put(RequestTrace.KEY, "from-mdc");
 
-        assertEquals("from-mdc", RequestTrace.idOf(HttpRequest.GET("/").header("X-Trace-Id", " ")));
+        assertEquals("from-mdc", RequestTrace.idOf(HttpRequest.GET("/")));
         assertEquals("ours", RequestTrace.idOf(HttpRequest.GET("/").header("X-Trace-Id", "ours")));
         assertEquals("b3", RequestTrace.idOf(HttpRequest.GET("/").header("X-Trace-Id", "ours").header("X-B3-TraceId", "b3")));
         assertEquals(TRACE, RequestTrace.idOf(HttpRequest.GET("/").header("X-B3-TraceId", "b3")

@@ -52,7 +52,9 @@ class HealthHttpTest {
 
     private static Map<String, Object> with(String key, String value) {
         return Map.of("micronaut.server.port", -1, "endpoints.health.enabled", true, "endpoints.health.sensitive", false,
-                "endpoints.health.details-visible", "ANONYMOUS", key, value);
+                "endpoints.health.details-visible", "ANONYMOUS",
+                // Only the database of this test counts, not one Micronaut would look for on this machine.
+                "endpoints.health.mongodb.enabled", false, key, value);
     }
 
     @Test

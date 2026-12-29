@@ -1,5 +1,5 @@
 plugins {
-    id 'io.micronaut.library' version '4.4.2'
+    id 'io.micronaut.library' version '5.1.0'
     id 'maven-publish'
     id 'java-test-fixtures'
     id 'jacoco'
@@ -10,7 +10,7 @@ version = '0.8.0'
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
+        languageVersion = JavaLanguageVersion.of(25)
     }
     withSourcesJar()
 }
@@ -20,8 +20,8 @@ repositories {
 }
 
 dependencies {
-    annotationProcessor 'org.projectlombok:lombok:1.18.36'
-    compileOnly         'org.projectlombok:lombok:1.18.36'
+    annotationProcessor 'org.projectlombok:lombok:1.18.42'
+    compileOnly         'org.projectlombok:lombok:1.18.42'
     annotationProcessor 'io.micronaut.serde:micronaut-serde-processor'
 
     // Every dependency is `api`/`compileOnly` so a consuming service decides the runtime. The kit only
@@ -29,7 +29,7 @@ dependencies {
     api                 'io.micronaut:micronaut-management'
     api                 'io.micronaut:micronaut-http-client'
     api                 'io.projectreactor:reactor-core'
-    api                 'com.nimbusds:nimbus-jose-jwt:10.0.2'
+    api                 'com.nimbusds:nimbus-jose-jwt:10.9.1'
     // The counter of events set aside (ADR-009). Every service already has it through micronaut-micrometer.
     api                 'io.micrometer:micrometer-core'
     compileOnly         'io.micronaut.mongodb:micronaut-mongo-reactive'
@@ -46,8 +46,8 @@ dependencies {
     compileOnly         'io.micronaut.serde:micronaut-serde-api'
     implementation      'org.slf4j:slf4j-api'
 
-    testAnnotationProcessor 'org.projectlombok:lombok:1.18.36'
-    testCompileOnly     'org.projectlombok:lombok:1.18.36'
+    testAnnotationProcessor 'org.projectlombok:lombok:1.18.42'
+    testCompileOnly     'org.projectlombok:lombok:1.18.42'
     testImplementation  'io.micronaut.mongodb:micronaut-mongo-reactive'
     testImplementation  'org.mongodb:mongodb-driver-reactivestreams'
     testImplementation  'io.micronaut.data:micronaut-data-mongodb'
@@ -68,7 +68,7 @@ dependencies {
     testRuntimeOnly     'org.junit.platform:junit-platform-launcher'
 
     // What the tests of a service use (ADR-014).
-    testFixturesApi     platform('io.micronaut.platform:micronaut-platform:4.4.2')
+    testFixturesApi     platform('io.micronaut.platform:micronaut-platform:5.2.11')
     testFixturesApi     platform('org.testcontainers:testcontainers-bom:2.0.5')
     testFixturesApi     'org.junit.jupiter:junit-jupiter-api'
     testFixturesApi     'org.testcontainers:testcontainers-mongodb'
@@ -88,8 +88,8 @@ testing {
             dependencies {
                 implementation project()
                 implementation testFixtures(project())
-                implementation platform('io.micronaut.platform:micronaut-platform:4.4.2')
-                annotationProcessor platform('io.micronaut.platform:micronaut-platform:4.4.2')
+                implementation platform('io.micronaut.platform:micronaut-platform:5.2.11')
+                annotationProcessor platform('io.micronaut.platform:micronaut-platform:5.2.11')
                 implementation platform('org.testcontainers:testcontainers-bom:2.0.5')
                 implementation 'org.testcontainers:testcontainers-junit-jupiter'
                 implementation 'org.testcontainers:testcontainers-mongodb'
@@ -135,7 +135,7 @@ tasks.named('test') {
 }
 
 micronaut {
-    version "4.4.2"
+    version "5.2.11"
     testRuntime("junit5")
     processing {
         incremental(true)
@@ -164,7 +164,7 @@ publishing {
 }
 
 jacoco {
-    toolVersion = '0.8.12'
+    toolVersion = '0.8.14'
 }
 
 tasks.named('jacocoTestReport') {

@@ -2,3 +2,6 @@ plugins {
     id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
 }
 rootProject.name = "micronaut-thinklab-service-kit"
+
+// The build every service shares (ADR-015), published with the kit and under the same version.
+include 'service-gradle-plugin'

@@ -72,6 +72,37 @@ Bump `version` in `build.gradle` in the PR. When it merges, CI publishes that ve
 and creates the `v<version>` tag and GitHub release. A merge that does not change the version publishes
 nothing. Do not push `v*` tags by hand.
 
+## Build of a service (0.8.0)
+
+The whole build of a service with a database ([ADR-015](docs/adr/015-one-build-and-one-ci-for-every-service.md)); one without uses
+`com.thinklab.service`:
+
+```groovy
+// settings.gradle
+pluginManagement {
+    repositories {
+        mavenLocal()
+        gradlePluginPortal()
+        maven {
+            url = uri('https://maven.pkg.github.com/fernan-89/micronaut-thinklab-service-kit')
+            credentials {
+                username = System.getenv('GITHUB_ACTOR')
+                password = System.getenv('GITHUB_TOKEN')
+            }
+        }
+    }
+}
+
+// build.gradle
+plugins {
+    id 'com.thinklab.mongodb-service' version '0.8.0'
+}
+
+version = '0.1.0-SNAPSHOT'
+```
+
+Its CI calls `.github/workflows/service-ci.yml` of this repository at the same version.
+
 ## Tests of a service (0.8.0)
 
 ```groovy

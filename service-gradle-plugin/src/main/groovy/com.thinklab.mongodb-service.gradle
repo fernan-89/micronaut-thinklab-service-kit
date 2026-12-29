@@ -45,7 +45,7 @@ dependencies {
     integrationTestImplementation      'org.testcontainers:testcontainers-junit-jupiter'
     integrationTestImplementation      'io.micronaut.test:micronaut-test-junit5'
     integrationTestImplementation      'io.projectreactor:reactor-test'
-    integrationTestAnnotationProcessor platform('io.micronaut.platform:micronaut-platform:4.4.2')
+    integrationTestAnnotationProcessor platform('io.micronaut.platform:micronaut-platform:5.2.11')
     integrationTestAnnotationProcessor 'io.micronaut:micronaut-inject-java'
 }
 

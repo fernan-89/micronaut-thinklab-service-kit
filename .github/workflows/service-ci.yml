@@ -2,7 +2,7 @@
 #
 #   jobs:
 #     build:
-#       uses: fernan-89/micronaut-thinklab-service-kit/.github/workflows/service-ci.yml@v0.8.0
+#       uses: fernan-89/micronaut-thinklab-service-kit/.github/workflows/service-ci.yml@v0.9.0
 #       permissions:
 #         contents: read
 #         packages: read

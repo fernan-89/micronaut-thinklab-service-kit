@@ -150,6 +150,9 @@ useCase.execute(organisationId, PageRequest.of(limit, cursor)).map(page -> PageR
 
 A caller reads the array and, while the `Link` header has a `rel="next"`, asks for that address.
 
+In a service with Micronaut Data the order is `ListOrder.newestFirst("createdAt")`, and `MongoPages.readMapped(database.collection("users"),
+filter, NEWEST_FIRST, part, repository::findByIdIn, UserEntity::id)` gives the page of entities.
+
 ## Tests of a service (0.8.0)
 
 ```groovy

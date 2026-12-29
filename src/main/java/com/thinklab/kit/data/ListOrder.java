@@ -5,6 +5,7 @@ import com.mongodb.client.model.IndexModel;
 import com.mongodb.client.model.IndexOptions;
 import com.mongodb.client.model.Indexes;
 import com.thinklab.kit.page.PagePosition;
+import org.bson.Document;
 import org.bson.conversions.Bson;
 
 import java.util.ArrayList;
@@ -39,6 +40,11 @@ public final class ListOrder<D> {
         return new ListOrder<>(field, true, value, id);
     }
 
+    /** The order of a collection that Micronaut Data maps, from the newest moment on: for {@link MongoPages#readMapped}. */
+    public static ListOrder<Document> newestFirst(String field) {
+        return descending(field, document -> document.getDate(field).toInstant(), document -> document.get(ID, UUID.class));
+    }
+
     public static <D> ListOrder<D> ascending(String field, Function<D, Object> value, Function<D, UUID> id) {
         return new ListOrder<>(field, false, value, id);
     }
@@ -65,7 +71,11 @@ public final class ListOrder<D> {
                 : Filters.and(Filters.gte(field, last), Filters.or(Filters.gt(field, last), Filters.gt(ID, position.id())));
     }
 
+    UUID idOf(D document) {
+        return id.apply(document);
+    }
+
     PagePosition positionOf(D document) {
-        return new PagePosition(value.apply(document), id.apply(document));
+        return new PagePosition(value.apply(document), idOf(document));
     }
 }

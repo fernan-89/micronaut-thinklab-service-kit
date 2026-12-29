@@ -9,6 +9,7 @@ import com.thinklab.kit.page.Page;
 import com.thinklab.kit.page.PagePosition;
 import com.thinklab.kit.page.PageRequest;
 import org.bson.BsonDocument;
+import org.bson.Document;
 import org.bson.conversions.Bson;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,6 +18,8 @@ import org.reactivestreams.Subscriber;
 import reactor.core.publisher.Flux;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -113,5 +116,30 @@ class MongoPagesTest {
         assertEquals("{\"organisationId\": 1, \"createdAt\": -1, \"_id\": -1}", json(newest.getKeys()));
         assertEquals("organisationId_1_status_1_code_1__id_1", byCode.getOptions().getName());
         assertEquals("{\"organisationId\": 1, \"status\": 1, \"code\": 1, \"_id\": 1}", json(byCode.getKeys()));
+    }
+
+    @Test
+    @DisplayName("of a mapped collection the driver says which items the part has, and what the repository brings is put back in order")
+    void mapped() {
+        MongoCollection<Document> documents = mock(MongoCollection.class);
+        FindPublisher<Document> read = mock(FindPublisher.class, RETURNS_SELF);
+        List<Ticket> tickets = IntStream.range(0, 4).mapToObj(i -> new Ticket(UUID.randomUUID(), "T" + i, Instant.ofEpochMilli(1000 - i))).toList();
+        doAnswer(call -> {
+            Flux.fromIterable(tickets).map(ticket -> new Document("_id", ticket.id()).append("createdAt", Date.from(ticket.createdAt())))
+                    .subscribe(call.<Subscriber<Document>>getArgument(0));
+            return null;
+        }).when(read).subscribe(any());
+        when(documents.find(MINE)).thenReturn(read);
+        List<UUID> asked = new ArrayList<>();
+
+        // The second one was deleted in between, and the repository answers in no order.
+        Page<Ticket> page = MongoPages.readMapped(documents, MINE, ListOrder.newestFirst("createdAt"), new PageRequest(3, null), ids -> {
+            asked.addAll(ids);
+            return Flux.just(tickets.get(2), tickets.get(0));
+        }, Ticket::id).block();
+
+        assertEquals(tickets.subList(0, 3).stream().map(Ticket::id).toList(), asked);
+        assertEquals(List.of(tickets.get(0), tickets.get(2)), page.items());
+        assertEquals(new PagePosition(tickets.get(2).createdAt(), tickets.get(2).id()), PagePosition.of(page.next()));
     }
 }

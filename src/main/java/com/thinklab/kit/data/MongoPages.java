@@ -6,11 +6,14 @@ import com.mongodb.reactivestreams.client.FindPublisher;
 import com.mongodb.reactivestreams.client.MongoCollection;
 import com.thinklab.kit.page.Page;
 import com.thinklab.kit.page.PageRequest;
+import org.bson.Document;
 import org.bson.conversions.Bson;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
+import java.util.UUID;
+import java.util.function.Function;
 
 /** Reads one part of a collection (ADR-018), never the whole of it. */
 public final class MongoPages {
@@ -28,6 +31,20 @@ public final class MongoPages {
         Bson from = request.after() == null ? filter : Filters.and(filter, order.after(request.after()));
         FindPublisher<D> found = collection.find(from).sort(order.sort()).limit(request.limit() + 1).projection(Projections.exclude(leftOut));
         return Flux.from(found).collectList().map(read -> pageOf(read, order, request.limit()));
+    }
+
+    /**
+     * The same for a collection that Micronaut Data maps, whose repositories have no query that goes on from an item: the driver says
+     * which items the part has, and {@code load} brings them, usually the {@code findByIdIn} of the repository.
+     *
+     * @param id the id of what {@code load} brings, to put them back in order
+     */
+    public static <E> Mono<Page<E>> readMapped(MongoCollection<Document> collection, Bson filter, ListOrder<Document> order, PageRequest request,
+                                               Function<List<UUID>, Flux<E>> load, Function<E, UUID> id) {
+        return read(collection, filter, order, request).flatMap(part -> {
+            List<UUID> ids = part.items().stream().map(order::idOf).toList();
+            return load.apply(ids).collectMap(id).map(loaded -> new Page<>(ids.stream().filter(loaded::containsKey).map(loaded::get).toList(), part.next()));
+        });
     }
 
     private static <D> Page<D> pageOf(List<D> read, ListOrder<D> order, int limit) {

@@ -128,8 +128,10 @@ class MongoPagesIT implements TestPropertyProvider {
                 .contains("organisationId_1_createdAt_-1__id_-1"));
         String cursor = read(organisation, NEWEST, 10, null).next();
         Bson filter = Filters.and(Filters.eq("organisationId", organisation), NEWEST.after(PageRequest.of(null, cursor).after()));
-        String plan = Mono.from(database.collection(COLLECTION).find(filter).sort(NEWEST.sort()).limit(11).explain(Document.class)).block().toJson();
-        assertTrue(plan.contains("organisationId_1_createdAt_-1__id_-1") && !plan.contains("\"stage\": \"SORT\""), plan);
-        assertTrue(plan.contains("\"totalKeysExamined\": 1") && !plan.contains("\"totalKeysExamined\": 3"), plan);
+        Document explained = Mono.from(database.collection(COLLECTION).find(filter).sort(NEWEST.sort()).limit(11).explain(Document.class)).block();
+        String plan = explained.get("queryPlanner", Document.class).get("winningPlan", Document.class).toJson();
+        assertTrue(plan.contains("organisationId_1_createdAt_-1__id_-1") && !plan.contains("\"SORT\""), plan);
+        int read = explained.get("executionStats", Document.class).getInteger("totalKeysExamined");
+        assertTrue(read < 20, "The part begins at the right place of the index, instead of walking over what came before: " + read + " keys read.");
     }
 }

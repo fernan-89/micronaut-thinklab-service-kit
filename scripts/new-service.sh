@@ -96,7 +96,8 @@ authentication="$workspace/micronaut-party-authentication-service/src/main/resou
 
 [[ ! -e "$target" ]] || fail "$target already exists; a service that exists is never touched"
 taken=$(grep -rlF "\"ERR-$code-" "$workspace"/micronaut-*-service/src/main/java 2>/dev/null | head -1 || true)
-[[ -z "$taken" ]] || fail "the errors ERR-$code-* are of ${taken#"$workspace"/}; choose another with --code"
+taken=${taken#"$workspace"/}
+[[ -z "$taken" ]] || fail "the errors ERR-$code-* are of ${taken%%/*}; choose another with --code"
 if $platform; then
   for needed in "$platform_dir/scripts/stack/services.sh" "$gateway" "$authentication"; do
     [[ -f "$needed" ]] || fail "$needed is missing: clone it next to the kit, or use --no-platform"

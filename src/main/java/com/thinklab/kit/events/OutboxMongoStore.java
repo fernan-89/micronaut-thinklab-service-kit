@@ -18,6 +18,7 @@ import jakarta.inject.Singleton;
 import org.bson.codecs.configuration.CodecRegistries;
 import org.bson.codecs.configuration.CodecRegistry;
 import org.bson.codecs.pojo.PojoCodecProvider;
+import org.bson.conversions.Bson;
 import org.bson.codecs.pojo.annotations.BsonId;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -115,7 +116,7 @@ public class OutboxMongoStore implements OutboxStore {
     @Override
     public Flux<OutboxEvent> findUnpublished(int batchSize) {
         return Flux.from(getCollection()
-                        .find(Filters.eq("publishedAt", null))
+                        .find(Filters.and(Filters.eq("publishedAt", null), Filters.eq("parkedAt", null)))
                         .sort(Sorts.ascending("occurredAt"))
                         .limit(batchSize))
                 .map(OutboxEventDocument::toDomain);
@@ -125,6 +126,15 @@ public class OutboxMongoStore implements OutboxStore {
     public Mono<Void> markPublished(UUID eventId) {
         Objects.requireNonNull(eventId, "Infrastructure constraint violated: eventId cannot be null.");
         return Mono.from(getCollection().updateOne(Filters.eq("_id", eventId), Updates.set("publishedAt", Instant.now())))
+                .then();
+    }
+
+    @Override
+    public Mono<Void> markRefused(UUID eventId, String reason, boolean park) {
+        Objects.requireNonNull(eventId, "Infrastructure constraint violated: eventId cannot be null.");
+        Bson refusal = Updates.combine(Updates.inc("attempts", 1), Updates.set("lastError", reason));
+        return Mono.from(getCollection().updateOne(Filters.eq("_id", eventId),
+                        park ? Updates.combine(refusal, Updates.set("parkedAt", Instant.now())) : refusal))
                 .then();
     }
 
@@ -141,6 +151,8 @@ public class OutboxMongoStore implements OutboxStore {
         private Instant occurredAt;
         private Instant publishedAt;
         private int attempts;
+        private String lastError;
+        private Instant parkedAt;
 
         static OutboxEventDocument fromDomain(OutboxEvent event) {
             OutboxEventDocument doc = new OutboxEventDocument();
@@ -169,5 +181,9 @@ public class OutboxMongoStore implements OutboxStore {
         public void setPublishedAt(Instant publishedAt) { this.publishedAt = publishedAt; }
         public int getAttempts() { return attempts; }
         public void setAttempts(int attempts) { this.attempts = attempts; }
+        public String getLastError() { return lastError; }
+        public void setLastError(String lastError) { this.lastError = lastError; }
+        public Instant getParkedAt() { return parkedAt; }
+        public void setParkedAt(Instant parkedAt) { this.parkedAt = parkedAt; }
     }
 }

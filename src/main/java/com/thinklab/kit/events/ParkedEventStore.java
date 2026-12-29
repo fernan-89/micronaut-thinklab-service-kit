@@ -1,10 +1,8 @@
 package com.thinklab.kit.events;
 
-import com.mongodb.ConnectionString;
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.ReplaceOptions;
-import com.mongodb.reactivestreams.client.MongoClient;
-import io.micronaut.context.annotation.Property;
+import com.thinklab.kit.data.ServiceDatabase;
 import io.micronaut.context.annotation.Requires;
 import jakarta.inject.Singleton;
 import org.bson.Document;
@@ -16,17 +14,15 @@ import java.util.Date;
 /** Where a consumer sets aside a message it cannot process, whole and with the reason, in the service's own database. */
 @Singleton
 @Requires(property = "thinklab.events.enabled", value = "true")
-@Requires(beans = MongoClient.class)
+@Requires(beans = ServiceDatabase.class)
 public class ParkedEventStore {
 
     static final String COLLECTION = "parked_events";
 
-    private final MongoClient mongoClient;
-    private final String database;
+    private final ServiceDatabase database;
 
-    public ParkedEventStore(MongoClient mongoClient, @Property(name = "mongodb.uri") String mongoUri) {
-        this.mongoClient = mongoClient;
-        this.database = new ConnectionString(mongoUri).getDatabase();
+    public ParkedEventStore(ServiceDatabase database) {
+        this.database = database;
     }
 
     /** Parking the same message twice (a crash before the broker heard of it) leaves one document. */
@@ -37,7 +33,7 @@ public class ParkedEventStore {
                 .append("payloadJson", payloadJson)
                 .append("lastError", reason)
                 .append("parkedAt", Date.from(Instant.now()));
-        return Mono.from(mongoClient.getDatabase(database).getCollection(COLLECTION)
+        return Mono.from(database.collection(COLLECTION)
                 .replaceOne(Filters.eq("_id", id), parked, new ReplaceOptions().upsert(true))).then();
     }
 }

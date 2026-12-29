@@ -13,9 +13,11 @@ classes, with drift already observed) so it is written, tested and fixed **once*
 | `com.thinklab.kit.health` | `ExternalEndpointsHealthIndicator` | Startup warm-up and readiness probe of `warmup.endpoints.*` dependencies |
 | `com.thinklab.kit.health` | `MongoWarmupObserver` | Startup SDAM warm-up with progressive back-off and fail-fast shutdown |
 | `com.thinklab.kit.health` | `ApplicationShutdownObserver` | Structured teardown telemetry |
+| `com.thinklab.kit.data` | `ServiceDatabase` / `MongoFailures` | The service's own database for adapters that use the driver; which failure is a duplicate key |
+| `com.thinklab.kit.data` | `DeclaredIndexes` / `DeclaredIndexInitializer` | The indexes of a collection, declared as a bean and created at startup |
 | `com.thinklab.kit.events` | `OutboxStore` / `OutboxMongoStore` | Transactional-outbox storage (generic, Mongo-backed) |
 | `com.thinklab.kit.events` | `EventPublisher` / `NatsEventPublisher` | Publishes a relayed event to NATS JetStream |
-| `com.thinklab.kit.events` | `OutboxRelay` / `NatsStreamInitializer` / `OutboxIndexInitializer` | Scheduled outbox-to-broker relay; idempotent stream and index bootstrap |
+| `com.thinklab.kit.events` | `OutboxRelay` / `NatsStreamInitializer` | Scheduled outbox-to-broker relay; idempotent stream bootstrap |
 | `com.thinklab.kit.events` | `EventConsumers` / `EventHandler` | Durable subscription, with the platform's rule for a message that fails |
 | `com.thinklab.kit.domain` | `BusinessException` / `DependencyUnavailableException` / `HashServicePort` | Plain Java base of every business error; the 503 for a dependency that is down; port to the Hash Token Registry |
 | `com.thinklab.kit.web` | `GlobalExceptionHandler` / `ValidationExceptionHandler` / `MongoExceptionHandler` / `ProblemExtension` | RFC 7807 answer to every exception |

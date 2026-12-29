@@ -85,4 +85,14 @@ class HashServiceAdapterTest {
             assertEquals(refused, error.getCause());
         }).verify();
     }
+
+    @Test
+    @DisplayName("an answer with nothing in it (the client reads a 404 that way) is a failure, not a value that never comes")
+    void emptyAnswer() {
+        when(apiClient.initiate(any(), any(), any(), any())).thenReturn(Mono.empty());
+        HashServiceAdapter adapter = new HashServiceAdapter(apiClient, APPLICATION);
+
+        StepVerifier.create(adapter.generateSovereignId("x")).expectError(IllegalStateException.class).verify();
+        StepVerifier.create(adapter.hashSensitiveData("x")).expectError(IllegalStateException.class).verify();
+    }
 }

@@ -352,6 +352,13 @@ class KeyManagementTest {
         now[0] = TestKeys.NOW.plusSeconds(571);
         assertEquals("tok-2", provider.token());
         assertEquals(2, transport.calls.get());
+
+        // Due for renewal with the issuer down: the token in hand is still good for a few seconds more, so it is used.
+        transport.failure = new IOException("issuer restarting");
+        now[0] = TestKeys.NOW.plusSeconds(571 + 580);
+        assertEquals("tok-2", provider.token());
+        now[0] = TestKeys.NOW.plusSeconds(571 + 600);
+        assertThrows(IllegalStateException.class, provider::token);
     }
 
     @Test
@@ -369,6 +376,8 @@ class KeyManagementTest {
         assertThrows(IllegalStateException.class, provider::token);
         transport.body = "{}";
         assertThrows(IllegalStateException.class, provider::token);
+        transport.body = "{\"expiresIn\":600}";
+        assertThrows(IllegalStateException.class, provider::token, "an answer without a token must never become 'Bearer null'");
         transport.failure = new InterruptedException("stop");
         assertThrows(IllegalStateException.class, provider::token);
         assertTrue(Thread.interrupted());

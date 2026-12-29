@@ -33,6 +33,7 @@ import java.util.Map;
 
 import static io.micronaut.context.ApplicationContext.run;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /** What a caller receives over HTTP, in a service that uses the kit's handlers and in one that still has its own. */
@@ -58,6 +59,11 @@ class ErrorHandlingHttpTest {
         @Get("/date")
         String date() {
             return LocalDate.parse("yesterday").toString();
+        }
+
+        @Get("/broken")
+        String broken() {
+            throw new IllegalStateException("Timed out connecting to mongodb://10.0.0.5:27017");
         }
 
         @Post("/named")
@@ -138,6 +144,10 @@ class ErrorHandlingHttpTest {
                     failure(client, HttpRequest.POST("/lab/named", Map.of("name", " ")), HttpStatus.BAD_REQUEST).get("error_code"));
             assertEquals("ERR-VALIDATION-00400",
                     failure(client, HttpRequest.GET("/lab/date"), HttpStatus.BAD_REQUEST).get("error_code"));
+
+            Map<String, Object> broken = failure(client, HttpRequest.GET("/lab/broken"), HttpStatus.INTERNAL_SERVER_ERROR);
+            assertEquals("ERR-INTERNAL-00500", broken.get("error_code"));
+            assertFalse(broken.toString().contains("10.0.0.5"), broken::toString);
         }
     }
 

@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /** The port, the declarative client and the JSON of the registry, over a real HTTP call. */
 class HashServiceHttpTest {
@@ -43,6 +44,19 @@ class HashServiceHttpTest {
 
             assertEquals(ISSUED, port.generateSovereignId("plan").block());
             assertEquals("it-dr-registry|it-dr-registry-service|system|SHA3_512|secret", port.hashSensitiveData("secret").block());
+        }
+    }
+
+    @Test
+    @DisplayName("an address with no registry behind it (404) fails the call")
+    void notTheRegistry() {
+        try (EmbeddedServer other = ApplicationContext.run(EmbeddedServer.class);
+             ApplicationContext service = ApplicationContext.run(Map.of(
+                     "micronaut.application.name", "thinklab-it-dr-registry-service",
+                     "micronaut.http.services.hash-service.url", other.getURL().toString()))) {
+            HashServicePort port = service.getBean(HashServicePort.class);
+
+            assertThrows(IllegalStateException.class, () -> port.generateSovereignId("plan").block());
         }
     }
 }

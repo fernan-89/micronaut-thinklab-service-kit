@@ -125,13 +125,45 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    @DisplayName("anything else is a 500 that names the failure in debug_info")
+    @DisplayName("anything else is a 500 that says nothing about the failure: that stays in the log")
     void technicalFailure() {
-        Map<String, Object> body = assertProblem(handler.handle(request(), new IllegalStateException("broken")),
+        Map<String, Object> body = assertProblem(
+                handler.handle(request(), new IllegalStateException("Timed out connecting to mongodb://10.0.0.5:27017")),
                 HttpStatus.INTERNAL_SERVER_ERROR, "ERR-INTERNAL-00500");
 
         assertEquals("An unexpected technical failure occurred within the processing pipeline.", body.get("detail"));
-        assertEquals("IllegalStateException: broken", body.get("debug_info"));
+        assertEquals(7, body.size());
+        assertFalse(body.toString().contains("10.0.0.5"));
+        assertFalse(body.toString().contains("IllegalStateException"));
+    }
+
+    @Test
+    @DisplayName("a value a library refuses is a 400 that repeats neither the value nor the library's message")
+    void libraryMessagesAreNotRepeated() {
+        IllegalArgumentException notAnId = assertThrows(IllegalArgumentException.class, () -> UUID.fromString("hunter2"));
+        IllegalArgumentException notANumber = assertThrows(IllegalArgumentException.class, () -> Integer.parseInt("hunter2"));
+
+        for (IllegalArgumentException refused : List.of(notAnId, notANumber, new IllegalArgumentException())) {
+            Object detail = assertProblem(handler.handle(request(), refused), HttpStatus.BAD_REQUEST, "ERR-VALIDATION-00400").get("detail");
+            assertEquals("The request failed structural validation constraints: A value is not in the format it must have.", detail);
+        }
+    }
+
+    @Test
+    @DisplayName("an extension that fails costs its own members, never the answer")
+    void failingExtension() {
+        GlobalExceptionHandler extended = new GlobalExceptionHandler(List.of(
+                exception -> {
+                    throw new IllegalStateException("broken extension");
+                },
+                exception -> null,
+                exception -> Map.of("violations", List.of("ram"))));
+
+        Map<String, Object> body = assertProblem(extended.handle(request(), new Refused("ERR-AST-00422")),
+                HttpStatus.UNPROCESSABLE_ENTITY, "ERR-AST-00422");
+
+        assertEquals(List.of("ram"), body.get("violations"));
+        assertEquals(8, body.size());
     }
 
     @Test

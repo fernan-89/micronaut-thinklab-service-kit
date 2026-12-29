@@ -10,6 +10,7 @@ import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
+import com.nimbusds.jose.util.Base64URL;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.PlainJWT;
 import com.nimbusds.jwt.SignedJWT;
@@ -84,6 +85,15 @@ class JwtTokensTest {
         assertRejected(null);
         assertRejected(" ");
         assertRejected("not.a.jwt");
+    }
+
+    @Test
+    @DisplayName("a token made of thousands of nested JSON levels is rejected like any other malformed one")
+    void deeplyNestedJson() {
+        for (String nested : new String[]{"[".repeat(9_000) + "]".repeat(9_000), "{\"a\":".repeat(3_000) + "1" + "}".repeat(3_000)}) {
+            String header = "{\"alg\":\"ES256\",\"kid\":\"kid-1\",\"x\":" + nested + "}";
+            assertRejected(Base64URL.encode(header) + "." + Base64URL.encode("{}") + "." + Base64URL.encode("signature"));
+        }
     }
 
     @Test

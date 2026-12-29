@@ -16,8 +16,10 @@ classes, with drift already observed) so it is written, tested and fixed **once*
 | `com.thinklab.kit.events` | `OutboxStore` / `OutboxMongoStore` | Transactional-outbox storage (generic, Mongo-backed) |
 | `com.thinklab.kit.events` | `EventPublisher` / `NatsEventPublisher` | Publishes a relayed event to NATS JetStream |
 | `com.thinklab.kit.events` | `OutboxRelay` / `NatsStreamInitializer` | Scheduled outbox-to-broker relay; idempotent stream bootstrap |
-| `com.thinklab.kit.domain` | `BusinessException` / `HashServicePort` | Plain Java base of every business error; port to the Hash Token Registry |
-| `com.thinklab.kit.web` | `GlobalExceptionHandler` / `ValidationExceptionHandler` / `ProblemExtension` | RFC 7807 answer to every exception |
+| `com.thinklab.kit.domain` | `BusinessException` / `DependencyUnavailableException` / `HashServicePort` | Plain Java base of every business error; the 503 for a dependency that is down; port to the Hash Token Registry |
+| `com.thinklab.kit.web` | `GlobalExceptionHandler` / `ValidationExceptionHandler` / `MongoExceptionHandler` / `ProblemExtension` | RFC 7807 answer to every exception |
+| `com.thinklab.kit.web` | `ProblemErrorResponseProcessor` | The same answer to the errors Micronaut finds before a use case (no such route, unreadable input) |
+| `com.thinklab.kit.client` | `DependencyFailures` | Tells a dependency that is down (503) from one that refused the call |
 | `com.thinklab.kit.hash` | `HashServiceAdapter` | Sovereign ids and hashes from the Hash Token Registry |
 | `com.thinklab.kit.time` | `ClockConfig` | The UTC `Clock` bean |
 
@@ -141,6 +143,10 @@ Inject `HashServicePort` for sovereign ids and hashes. It needs `micronaut.http.
 caller after `micronaut.application.name`. The handlers and the `Clock` are `@Secondary`: a service's own bean of the same
 kind wins, so the kit can be adopted before the service's copies are deleted. The error handlers need
 `micronaut-validation` in the service.
+
+A dependency that does not answer is a 503 with `Retry-After`, never a 500 (0.8.0,
+[ADR-007](docs/adr/007-one-error-format-and-503-for-a-dependency-that-is-down.md)). The hash client and MongoDB already do it; an adapter
+of the service does it with `.onErrorMap(failure -> DependencyFailures.translate("The asset registry", failure))`.
 
 Every error answer carries the `trace_id` of the request. A 500 never says what failed: the log does, under that id. In a 400, only the messages of ThinkLab's own
 `IllegalArgumentException`s are repeated to the caller.

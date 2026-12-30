@@ -49,7 +49,7 @@ repositories {
         credentials { username = System.getenv('GITHUB_ACTOR'); password = System.getenv('GITHUB_TOKEN') }
     }
 }
-dependencies { implementation 'com.thinklab:micronaut-thinklab-service-kit:0.9.0' }
+dependencies { implementation 'com.thinklab:micronaut-thinklab-service-kit:0.10.0' }
 ```
 
 and the whole `main` of the service: `ServiceLauncher.run(Application.class, args);`. The section Build of a service has the plugin
@@ -109,7 +109,7 @@ pluginManagement {
 
 // build.gradle
 plugins {
-    id 'com.thinklab.mongodb-service' version '0.9.0'
+    id 'com.thinklab.mongodb-service' version '0.10.0'
 }
 
 version = '0.1.0-SNAPSHOT'

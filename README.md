@@ -16,6 +16,8 @@ classes, with drift already observed) so it is written, tested and fixed **once*
 | `com.thinklab.kit.health` | `ApplicationShutdownObserver` | Structured teardown telemetry |
 | `com.thinklab.kit.data` | `ServiceDatabase` / `MongoFailures` | The service's own database for adapters that use the driver; which failure is a duplicate key |
 | `com.thinklab.kit.data` | `DeclaredIndexes` / `DeclaredIndexInitializer` | The indexes of a collection, declared as a bean and created at startup |
+| `com.thinklab.kit.page` | `Page` / `PageRequest` / `PagePosition` | One part of a list, which part was asked for, and the cursor between two of them |
+| `com.thinklab.kit.data` | `MongoPages` / `ListOrder` | Reads one part of a collection, in an order that has an index (see Lists) |
 | `com.thinklab.kit.promises` | `Promise` / `PromiseResponse` / `PromiseSelection` | The answer of `promises/retrieve`, the same in every registry (platform ADR-001) |
 | `com.thinklab.kit.startup` | `ServiceLauncher` / `ServiceDefaults` | The whole `main` of a service; the settings every service has in common |
 | `thinklab/logback-base.xml` | (resource) | The log configuration a service includes |
@@ -27,6 +29,7 @@ classes, with drift already observed) so it is written, tested and fixed **once*
 | `com.thinklab.kit.domain` | `BusinessException` / `DependencyUnavailableException` / `HashServicePort` | Plain Java base of every business error; the 503 for a dependency that is down; port to the Hash Token Registry |
 | `com.thinklab.kit.web` | `GlobalExceptionHandler` / `ValidationExceptionHandler` / `MongoExceptionHandler` / `ProblemExtension` | RFC 7807 answer to every exception |
 | `com.thinklab.kit.web` | `ProblemErrorResponseProcessor` | The same answer to the errors Micronaut finds before a use case (no such route, unreadable input) |
+| `com.thinklab.kit.web` | `PageResponse` | The answer to a list: the array it always was, and the next part in the `Link` header |
 | `com.thinklab.kit.client` | `DependencyFailures` | Tells a dependency that is down (503) from one that refused the call |
 | `com.thinklab.kit.hash` | `HashServiceAdapter` | Sovereign ids and hashes from the Hash Token Registry |
 | `com.thinklab.kit.time` | `ClockConfig` | The UTC `Clock` bean |
@@ -127,6 +130,28 @@ scripts/new-service.sh --help
 
 It only writes files. Creating the repository on GitHub, committing and pushing stay with you, and it never touches a service that
 exists. What is left to write is the domain: the fields, the rules, the indexes, the events, the ADR of the service and its screen.
+
+## Lists (0.10.0)
+
+A list of something that grows with use (incidents, assets, notifications) is read in parts
+([ADR-018](docs/adr/018-a-list-is-read-in-parts.md)):
+
+```java
+static final ListOrder<IncidentDocument> NEWEST_FIRST =
+        ListOrder.descending("createdAt", IncidentDocument::getCreatedAt, IncidentDocument::getId);
+
+// the adapter: the last names are the fields the list does not show
+MongoPages.read(collection, filter, NEWEST_FIRST, part, "auditTrail").map(page -> page.map(IncidentPersistenceMapper::toDomain));
+// the indexes of the collection
+NEWEST_FIRST.index("organisationId");
+// the controller, with the query parameters limit and cursor
+useCase.execute(organisationId, PageRequest.of(limit, cursor)).map(page -> PageResponse.of(request, page));
+```
+
+A caller reads the array and, while the `Link` header has a `rel="next"`, asks for that address.
+
+In a service with Micronaut Data the order is `ListOrder.newestFirst("createdAt")`, and `MongoPages.readMapped(database.collection("users"),
+filter, NEWEST_FIRST, part, repository::findByIdIn, UserEntity::id)` gives the page of entities.
 
 ## Tests of a service (0.8.0)
 

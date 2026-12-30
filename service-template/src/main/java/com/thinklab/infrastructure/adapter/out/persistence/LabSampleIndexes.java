@@ -21,6 +21,6 @@ public class LabSampleIndexes implements DeclaredIndexes {
     public List<IndexModel> indexes() {
         return List.of(
                 new IndexModel(Indexes.ascending("organisationId", "name"), new IndexOptions().name("organisationId_1_name_1").unique(true)),
-                new IndexModel(Indexes.ascending("organisationId", "createdAt"), new IndexOptions().name("organisationId_1_createdAt_1")));
+                LabSampleMongoRepositoryAdapter.NEWEST_FIRST.index("organisationId"));
     }
 }

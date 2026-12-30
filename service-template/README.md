@@ -12,7 +12,7 @@ _Say here what it is for, what it guarantees and what it does not._
 |---|---|
 | initiate | `POST /it-lab-sample-registry/v1/initiate` `{"name":"First","description":"optional"}` |
 | retrieve | `GET /it-lab-sample-registry/v1/{id}/retrieve` |
-| retrieve (collection) | `GET /it-lab-sample-registry/v1/retrieve?status=` (oldest first) |
+| retrieve (collection) | `GET /it-lab-sample-registry/v1/retrieve?status=&limit=&cursor=` (newest first, 100 at a time; the `Link` header has the next part, kit ADR-018) |
 | update | `PUT /it-lab-sample-registry/v1/{id}/update` (the whole definition again, in any status) |
 | control/deactivate | `PUT /it-lab-sample-registry/v1/{id}/control/deactivate` (ACTIVE to INACTIVE) |
 | control/activate | `PUT /it-lab-sample-registry/v1/{id}/control/activate` (INACTIVE to ACTIVE) |

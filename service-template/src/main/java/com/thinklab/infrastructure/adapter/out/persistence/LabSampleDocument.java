@@ -7,9 +7,10 @@ import org.bson.codecs.pojo.annotations.BsonId;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
-/** How MongoDB keeps it. */
+/** How MongoDB keeps it. A list reads it without the trail, which then is null here and empty in the domain. */
 public record LabSampleDocument(@BsonId UUID id, UUID organisationId, String name, String description, String status, Instant createdAt, Instant updatedAt,
                                 List<AuditEntryDocument> auditTrail) {
 
@@ -21,7 +22,7 @@ public record LabSampleDocument(@BsonId UUID id, UUID organisationId, String nam
 
     LabSample toDomain() {
         return new LabSample(id, organisationId, name, description, Status.valueOf(status), createdAt, updatedAt,
-                auditTrail.stream().map(AuditEntryDocument::toDomain).toList());
+                Objects.requireNonNullElse(auditTrail, List.<AuditEntryDocument>of()).stream().map(AuditEntryDocument::toDomain).toList());
     }
 
     public record AuditEntryDocument(Instant occurredAt, String action, String executor, String fromStatus, String toStatus) {

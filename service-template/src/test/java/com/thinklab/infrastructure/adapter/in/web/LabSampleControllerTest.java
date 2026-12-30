@@ -11,13 +11,16 @@ import com.thinklab.domain.model.LabSample;
 import com.thinklab.domain.model.LabSample.Status;
 import com.thinklab.domain.repository.LabSampleRepository;
 import com.thinklab.kit.domain.HashServicePort;
+import com.thinklab.kit.page.Page;
+import com.thinklab.kit.page.PagePosition;
+import com.thinklab.kit.page.PageRequest;
+import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.HttpStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
@@ -72,13 +75,19 @@ class LabSampleControllerTest {
     }
 
     @Test
-    @DisplayName("retrieve gives one, all of a status, and the trail with the status before and after")
+    @DisplayName("retrieve gives one, a part of a status with the way to the next, and the trail with the status before and after")
     void retrieves() {
         stored.deactivate("op-2");
-        when(repository.findAll(organisation, Status.INACTIVE)).thenReturn(Flux.just(stored));
+        PagePosition last = new PagePosition(stored.getCreatedAt(), id);
+        when(repository.findAll(eq(organisation), eq(Status.INACTIVE), any())).thenReturn(Mono.just(new Page<>(List.of(stored), "next")));
+        HttpResponse<List<LabSampleResponse>> part = controller.retrieveAll(HttpRequest.GET("/x?limit=1"), organisation, Status.INACTIVE, 1, last.cursor()).block();
 
         assertEquals("INACTIVE", controller.retrieve(id, organisation).block().status());
-        assertEquals(List.of(id), controller.retrieveAll(organisation, Status.INACTIVE).block().stream().map(LabSampleResponse::id).toList());
+        assertEquals(List.of(id), part.body().stream().map(LabSampleResponse::id).toList());
+        assertEquals("</x?limit=1&cursor=next>; rel=\"next\"", part.header("Link"));
+        ArgumentCaptor<PageRequest> asked = ArgumentCaptor.forClass(PageRequest.class);
+        verify(repository).findAll(any(), any(), asked.capture());
+        assertEquals(List.of(1, id), List.of(asked.getValue().limit(), asked.getValue().after().id()));
         List<AuditEntryResponse> trail = controller.auditLog(id, organisation).block();
         assertNull(trail.get(0).fromStatus());
         assertEquals(new AuditEntryResponse(stored.getUpdatedAt(), "DEACTIVATED", "op-2", "ACTIVE", "INACTIVE"), trail.get(1));

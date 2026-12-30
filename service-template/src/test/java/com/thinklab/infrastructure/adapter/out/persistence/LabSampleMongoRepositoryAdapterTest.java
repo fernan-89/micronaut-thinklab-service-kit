@@ -13,6 +13,7 @@ import com.thinklab.domain.model.LabSample;
 import com.thinklab.domain.model.LabSample.AuditEntry;
 import com.thinklab.domain.model.LabSample.Status;
 import com.thinklab.kit.data.ServiceDatabase;
+import com.thinklab.kit.page.PageRequest;
 import org.bson.BsonDocument;
 import org.bson.BsonNull;
 import org.bson.conversions.Bson;
@@ -31,6 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -59,9 +61,7 @@ class LabSampleMongoRepositoryAdapterTest {
     }
 
     private ArgumentCaptor<Bson> finds(LabSample found) {
-        FindPublisher<LabSampleDocument> publisher = mock(FindPublisher.class);
-        when(publisher.first()).thenReturn(publisher);
-        when(publisher.sort(any())).thenReturn(publisher);
+        FindPublisher<LabSampleDocument> publisher = mock(FindPublisher.class, RETURNS_SELF);
         doAnswer(call -> {
             Mono.just(LabSampleDocument.of(found)).subscribe(call.<Subscriber<LabSampleDocument>>getArgument(0));
             return null;
@@ -84,15 +84,23 @@ class LabSampleMongoRepositoryAdapterTest {
     }
 
     @Test
+    @DisplayName("what a list reads comes without the trail, and is still one of the domain")
+    void withoutTrail() {
+        LabSampleDocument read = new LabSampleDocument(labSample.getId(), labSample.getOrganisationId(), "First", null, "ACTIVE", labSample.getCreatedAt(), labSample.getUpdatedAt(), null);
+
+        assertEquals(List.of(), read.toDomain().getAuditTrail());
+    }
+
+    @Test
     @DisplayName("every read names the organisation, and the status only when it was asked")
     void readsAreScoped() {
         ArgumentCaptor<Bson> filter = finds(labSample);
 
-        adapter.findAll(labSample.getOrganisationId(), null).blockLast();
+        adapter.findAll(labSample.getOrganisationId(), null, PageRequest.first()).block();
         assertTrue(filter.getValue().toString().contains("organisationId"));
         assertFalse(filter.getValue().toString().contains("status"));
 
-        adapter.findAll(labSample.getOrganisationId(), Status.INACTIVE).blockLast();
+        adapter.findAll(labSample.getOrganisationId(), Status.INACTIVE, PageRequest.first()).block();
         assertTrue(filter.getValue().toString().contains("organisationId"));
         assertTrue(filter.getValue().toString().contains("INACTIVE"));
     }
@@ -130,7 +138,7 @@ class LabSampleMongoRepositoryAdapterTest {
         LabSampleIndexes indexes = new LabSampleIndexes();
 
         assertEquals("lab_samples", indexes.collection());
-        assertEquals(List.of("organisationId_1_name_1", "organisationId_1_createdAt_1"), indexes.indexes().stream().map(index -> index.getOptions().getName()).toList());
+        assertEquals(List.of("organisationId_1_name_1", "organisationId_1_createdAt_-1__id_-1"), indexes.indexes().stream().map(index -> index.getOptions().getName()).toList());
         assertEquals(List.of(true, false), indexes.indexes().stream().map(index -> index.getOptions().isUnique()).toList());
     }
 }

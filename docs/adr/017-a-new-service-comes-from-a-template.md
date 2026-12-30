@@ -19,6 +19,8 @@ gateway and the clients of the authentication service. What was forgotten showed
 5. The CI of the kit creates a service in every pull request, runs its tests with the kit of that change and builds its image.
 
 ## Consequences
+- The Postman suite of the template has only what is its own (2026-12-30). The rules every service shares are checked by the common suite of the
+  platform (thinklab-platform ADR-002), which finds a new service by its line in `scripts/stack/services.sh`.
 - The template must compile only after its names are replaced, so an IDE opened on it shows errors. Change it, then run
   `scripts/new-service.sh` with `--no-platform --workspace` on an empty directory and work on the result.
 - A service that exists does not follow the template: what changes in the template later reaches only the services created after it. What

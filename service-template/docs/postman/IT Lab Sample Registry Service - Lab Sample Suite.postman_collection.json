@@ -1,73 +1,10 @@
 {
   "info": {
     "name": "IT Lab Sample Registry Service - Lab Sample Suite",
-    "description": "The lifecycle of one, and what is refused. It uses organisations of its own, so it needs nothing from the other suites.",
+    "description": "The lifecycle of one, and the refusals that are its own. It uses an organisation of its own, so it needs nothing from the other suites. The rules that every service shares (another organisation, an id nobody has, a header that is missing, no DELETE, the health of the service) are checked by the common suite of thinklab-platform (its docs/adr/002), on every route that is accepted here.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
-    {
-      "name": "00. Infrastructure",
-      "item": [
-        {
-          "name": "Health",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('It is UP', () => pm.expect(pm.response.json().status).to.eql('UP'));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{base_url}}/health"
-          }
-        },
-        {
-          "name": "Liveness",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{base_url}}/health/liveness"
-          }
-        },
-        {
-          "name": "Readiness",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{base_url}}/health/readiness"
-          }
-        }
-      ]
-    },
     {
       "name": "01. Lifecycle",
       "item": [
@@ -79,8 +16,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.environment.set('lsmOrganisationId', pm.variables.replaceIn('{{$guid}}'));",
-                  "pm.environment.set('lsmOtherOrganisationId', pm.variables.replaceIn('{{$guid}}'));"
+                  "pm.environment.set('lsmOrganisationId', pm.variables.replaceIn('{{$guid}}'));"
                 ]
               }
             },
@@ -393,59 +329,6 @@
               "mode": "raw",
               "raw": "{\"name\": \" \"}"
             }
-          }
-        },
-        {
-          "name": "03. Of another organisation (404)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status is 404', () => pm.response.to.have.status(404));",
-                  "pm.test('It says ERR-LSM-00404', () => pm.expect(pm.response.json().error_code).to.eql('ERR-LSM-00404'));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "X-Tenant-Id",
-                "value": "{{lsmOtherOrganisationId}}"
-              }
-            ],
-            "url": "{{base_url}}/it-lab-sample-registry/v1/{{labSampleId}}/retrieve"
-          }
-        },
-        {
-          "name": "04. There is no DELETE (405)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status is 405', () => pm.response.to.have.status(405));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "DELETE",
-            "header": [
-              {
-                "key": "X-Tenant-Id",
-                "value": "{{lsmOrganisationId}}"
-              },
-              {
-                "key": "X-Executor",
-                "value": "{{executor}}"
-              }
-            ],
-            "url": "{{base_url}}/it-lab-sample-registry/v1/{{labSampleId}}/update"
           }
         }
       ]
